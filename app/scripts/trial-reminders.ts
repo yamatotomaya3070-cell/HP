@@ -6,6 +6,7 @@
 import { prisma } from "@/lib/db.js";
 import { DevMailProvider, type OutboundMessage } from "@/server/mail/provider.js";
 import { runTrialReminders } from "@/server/billing/trialReminders.js";
+import { manageLinkFor } from "@/server/billing/manageLink.js";
 
 function arg(name: string): string | undefined {
   const i = process.argv.indexOf(`--${name}`);
@@ -22,7 +23,12 @@ async function main() {
   const sent: OutboundMessage[] = [];
   const provider = new DevMailProvider((m) => sent.push(m));
 
-  const outcomes = await runTrialReminders({ provider, now });
+  const baseUrl = process.env.APP_BASE_URL ?? "http://localhost:3000";
+  const outcomes = await runTrialReminders({
+    provider,
+    now,
+    manageUrlFor: (facilityId) => manageLinkFor(facilityId, baseUrl),
+  });
 
   console.log(`基準日: ${(now ?? new Date()).toISOString().slice(0, 10)}`);
   console.log(`対象トライアル: ${outcomes.length}件`);

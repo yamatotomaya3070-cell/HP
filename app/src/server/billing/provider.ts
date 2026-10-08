@@ -12,6 +12,14 @@ export interface TrialCheckoutInput {
   facilityId: string;
   email?: string;
   plan: SubscriptionPlan;
+  /** 決済完了後の戻り先（未指定ならプロバイダ既定）。事業所専用の管理リンクを渡すために使う。 */
+  successUrl?: string;
+}
+export interface ManageSessionInput {
+  /** 決済プロバイダ側の顧客ID（Stripe の cus_...）。 */
+  customerId: string;
+  /** 管理画面から戻るときのURL。 */
+  returnUrl: string;
 }
 export interface PublishCheckoutInput {
   facilityId: string;
@@ -52,6 +60,8 @@ export interface PaymentProvider {
   readonly name: string;
   createTrialCheckout(input: TrialCheckoutInput): Promise<CheckoutResult>;
   createPublishCheckout(input: PublishCheckoutInput): Promise<CheckoutResult>;
+  /** 契約者本人が解約・カード変更・請求履歴を行う管理画面のURLを発行する。 */
+  createManageSession(input: ManageSessionInput): Promise<{ url: string }>;
   parseWebhook(rawBody: string, headers: Record<string, string>): PaymentEvent;
 }
 
@@ -64,6 +74,9 @@ export class StubPaymentProvider implements PaymentProvider {
   }
   async createPublishCheckout(input: PublishCheckoutInput): Promise<CheckoutResult> {
     return { url: `https://checkout.example/stub/publish/${input.facilityId}`, ref: `stub-pub-${Date.now()}` };
+  }
+  async createManageSession(input: ManageSessionInput): Promise<{ url: string }> {
+    return { url: `https://checkout.example/stub/manage/${input.customerId}` };
   }
 
   parseWebhook(rawBody: string, headers: Record<string, string>): PaymentEvent {
@@ -145,6 +158,7 @@ export function getPaymentProvider(): PaymentProvider {
       subscriptionPriceIdPro: process.env.STRIPE_PRICE_SUBSCRIPTION_PRO || undefined,
       successUrl: process.env.STRIPE_SUCCESS_URL ?? `${base}/billing/success`,
       cancelUrl: process.env.STRIPE_CANCEL_URL ?? `${base}/billing/cancel`,
+      portalConfigurationId: process.env.STRIPE_PORTAL_CONFIGURATION || undefined,
     });
   }
   return new StubPaymentProvider();

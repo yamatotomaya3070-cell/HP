@@ -57,3 +57,15 @@ describe("署名付きトークン", () => {
     });
   });
 });
+
+describe("管理リンク用トークン", () => {
+  it("manage 用途で発行・検証できる", () => {
+    const t = issueToken("fac_123", "manage");
+    expect(verifyToken(t, "manage")).toMatchObject({ ok: true, facilityId: "fac_123" });
+  });
+
+  it("申し込み用(billing)トークンでは管理画面を開けない", () => {
+    const t = issueToken("fac_123", "billing");
+    expect(verifyToken(t, "manage").ok).toBe(false);
+  });
+});

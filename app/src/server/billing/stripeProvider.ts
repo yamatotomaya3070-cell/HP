@@ -7,6 +7,7 @@ import {
   type PaymentProvider,
   type TrialCheckoutInput,
   type PublishCheckoutInput,
+  type ManageSessionInput,
   type CheckoutResult,
   type PaymentEvent,
   type SubscriptionPlan,
@@ -28,6 +29,8 @@ export interface StripeConfig {
   publishAmount?: number;
   /** トライアル日数。既定 TRIAL_DAYS（画面表示と一致させる）。 */
   trialDays?: number;
+  /** 解約・支払い管理画面（カスタマーポータル）の設定ID（bpc_...）。npm run stripe-setup が作成。 */
+  portalConfigurationId?: string;
 }
 
 /** Stripe オブジェクトの metadata から facilityId を取り出す。 */
@@ -80,10 +83,20 @@ export class StripePaymentProvider implements PaymentProvider {
         metadata: { facilityId: input.facilityId, plan: input.plan },
       },
       metadata: { facilityId: input.facilityId, plan: input.plan },
-      success_url: this.config.successUrl,
+      success_url: input.successUrl ?? this.config.successUrl,
       cancel_url: this.config.cancelUrl,
     });
     return { url: session.url ?? "", ref: session.id };
+  }
+
+  async createManageSession(input: ManageSessionInput): Promise<{ url: string }> {
+    const session = await this.stripe.billingPortal.sessions.create({
+      customer: input.customerId,
+      return_url: input.returnUrl,
+      // 未指定なら Stripe 側の既定設定（ダッシュボードで保存したもの）が使われる
+      ...(this.config.portalConfigurationId ? { configuration: this.config.portalConfigurationId } : {}),
+    });
+    return { url: session.url };
   }
 
   async createPublishCheckout(input: PublishCheckoutInput): Promise<CheckoutResult> {

@@ -8,6 +8,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db.js";
 import { verifyToken } from "@/lib/tokens.js";
 import { getPaymentProvider } from "@/server/billing/provider.js";
+import { issueManageToken } from "@/server/billing/manageLink.js";
 
 export const dynamic = "force-dynamic";
 
@@ -31,6 +32,7 @@ export async function GET(req: Request) {
   }
 
   const provider = getPaymentProvider();
+  const base = process.env.APP_BASE_URL ?? url.origin;
   try {
     const checkout =
       type === "publish"
@@ -39,6 +41,8 @@ export async function GET(req: Request) {
             facilityId: facility.id,
             email: facility.email ?? undefined,
             plan,
+            // 完了画面で事業所専用の「お支払い・解約の管理」リンクを案内するため、管理トークンを渡す
+            successUrl: `${base}/billing/success?m=${issueManageToken(facility.id)}`,
           });
     if (!checkout.url) {
       return NextResponse.json({ error: "決済URLを取得できませんでした" }, { status: 502 });

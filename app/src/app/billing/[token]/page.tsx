@@ -105,6 +105,10 @@ export default async function BillingPage({
         <p style={S.note}>
           ※プロによる編集の実作業は都度{PRO_EDIT_FEE.toLocaleString()}円（上級プランは
           {PRO_EDIT_FEE_PRO_PLAN.toLocaleString()}円）です。
+          <br />
+          <a href="/tokushoho" target="_blank" rel="noopener noreferrer" style={{ color: "inherit" }}>
+            特定商取引法に基づく表記
+          </a>
         </p>
       </div>
     </main>

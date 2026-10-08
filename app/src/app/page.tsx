@@ -137,6 +137,11 @@ export default function HomePage() {
           運営：{OPERATOR_NAME}
           {contact && <span>　お問い合わせ：{contact}</span>}
         </p>
+        <p style={S.footerLine}>
+          <a href="/tokushoho" style={{ color: "inherit" }}>
+            特定商取引法に基づく表記
+          </a>
+        </p>
         <p style={S.footerLine}>© {new Date().getFullYear()} {OPERATOR_NAME}</p>
       </footer>
     </main>

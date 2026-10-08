@@ -124,6 +124,67 @@ describe("Stripe Checkout の体験日数", () => {
   });
 });
 
+describe("Stripe の戻り先と管理画面", () => {
+  function providerWithMock(portalConfigurationId?: string) {
+    const calls: { checkout?: Stripe.Checkout.SessionCreateParams; portal?: Stripe.BillingPortal.SessionCreateParams } = {};
+    const provider = new StripePaymentProvider({
+      secretKey: "sk_test_dummy",
+      subscriptionPriceId: "price_std",
+      successUrl: "https://example.com/ok",
+      cancelUrl: "https://example.com/ng",
+      portalConfigurationId,
+    });
+    (provider as unknown as { stripe: unknown }).stripe = {
+      checkout: {
+        sessions: {
+          create: async (p: Stripe.Checkout.SessionCreateParams) => {
+            calls.checkout = p;
+            return { id: "cs_1", url: "https://checkout.stripe.com/x" };
+          },
+        },
+      },
+      billingPortal: {
+        sessions: {
+          create: async (p: Stripe.BillingPortal.SessionCreateParams) => {
+            calls.portal = p;
+            return { url: "https://billing.stripe.com/p/session/x" };
+          },
+        },
+      },
+    };
+    return { provider, calls };
+  }
+
+  it("申し込みごとに戻り先URLを差し替えられる（管理リンクを完了画面に渡すため）", async () => {
+    const { provider, calls } = providerWithMock();
+    await provider.createTrialCheckout({
+      facilityId: "fac_1",
+      plan: "standard",
+      successUrl: "https://example.com/ok?m=tok",
+    });
+    expect(calls.checkout?.success_url).toBe("https://example.com/ok?m=tok");
+  });
+
+  it("戻り先の指定が無ければ既定の完了URL", async () => {
+    const { provider, calls } = providerWithMock();
+    await provider.createTrialCheckout({ facilityId: "fac_1", plan: "standard" });
+    expect(calls.checkout?.success_url).toBe("https://example.com/ok");
+  });
+
+  it("管理画面は顧客IDと設定IDを渡して開く", async () => {
+    const { provider, calls } = providerWithMock("bpc_1");
+    const r = await provider.createManageSession({ customerId: "cus_1", returnUrl: "https://example.com/" });
+    expect(r.url).toBe("https://billing.stripe.com/p/session/x");
+    expect(calls.portal).toMatchObject({ customer: "cus_1", return_url: "https://example.com/", configuration: "bpc_1" });
+  });
+
+  it("設定ID未指定なら Stripe 側の既定設定を使う", async () => {
+    const { provider, calls } = providerWithMock();
+    await provider.createManageSession({ customerId: "cus_1", returnUrl: "https://example.com/" });
+    expect(calls.portal?.configuration).toBeUndefined();
+  });
+});
+
 describe("Stripe 請求書イベントの写像", () => {
   function invoiceEvent(type: string, invoice: Record<string, unknown>): Stripe.Event {
     return { id: "evt_in_1", type, data: { object: invoice } } as unknown as Stripe.Event;
