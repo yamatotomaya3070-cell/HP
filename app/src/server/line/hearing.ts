@@ -6,6 +6,7 @@
 // 「大きい要求」への備え: AIが操作語彙で対応できない要望は escalate（担当者=運営に通知）する。
 
 import { prisma } from "@/lib/db.js";
+import type { PhotoSlot } from "@/lib/editOps.js";
 
 /** ヒアリングの手順。 */
 export const STEPS = {
@@ -38,6 +39,8 @@ export interface HearingDraft {
   useAiImages?: boolean; // AIで雰囲気画像を生成するか（写真アップと併用可）
   uploadedImageIds?: string[]; // LINEでアップされた画像の mediaAsset id
   uploadedVideoUrls?: string[]; // LINEで送られた動画の保存先URL（Vercel Blob）
+  pendingPhotoSlot?: PhotoSlot; // 編集中:「ロゴを入れたい」等で写真待ちの置き場所
+  lastPhotoUrl?: string; // 編集中: 直前に送られた写真（「この写真をロゴに」の参照先）
   candidates?: DraftCandidate[]; // 照合で提示した候補
   matchedFacilityId?: string; // 確認が取れた既存事業所
 }

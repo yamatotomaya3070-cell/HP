@@ -57,6 +57,7 @@ export function buildInitialSiteData(
       highlights: [],
       ctaLabel: "",
       tagline: "",
+      logo: "",
       video: null,
     },
 

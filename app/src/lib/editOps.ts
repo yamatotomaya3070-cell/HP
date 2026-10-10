@@ -40,6 +40,18 @@ export const DETAIL_FIELDS = [
 ] as const;
 export type DetailField = (typeof DETAIL_FIELDS)[number];
 
+/** 写真の置き場所。 */
+export const PHOTO_TARGETS = ["hero", "logo", "gallery", "section", "service", "work"] as const;
+export type PhotoTarget = (typeof PHOTO_TARGETS)[number];
+
+/** 次に届く写真の置き場所（「ロゴを入れたい」→写真待ち）。 */
+export const photoSlotSchema = z.object({
+  to: z.enum(PHOTO_TARGETS),
+  section: customKeySchema.optional(),
+  index: z.number().int().min(1).max(20).optional(),
+});
+export type PhotoSlot = z.infer<typeof photoSlotSchema>;
+
 export const editOpSchema = z.discriminatedUnion("op", [
   z.object({
     op: z.literal("set_hero"),
@@ -183,6 +195,18 @@ export const editOpSchema = z.discriminatedUnion("op", [
     target: z.enum(["hero", "section"]),
     section: customKeySchema.optional(),
   }),
+  // 既にサイト内にある写真（url一致）を別の場所へ移す。元の場所からは外す。
+  // to=service/work は index 番目(1始まり)の項目の写真、section は自由セクションの写真欄。
+  z.object({
+    op: z.literal("place_photo"),
+    url: z.string().min(1).max(1000),
+    to: z.enum(PHOTO_TARGETS),
+    section: customKeySchema.optional(),
+    index: z.number().int().min(1).max(20).optional(),
+  }),
+  z.object({
+    op: z.literal("remove_logo"),
+  }),
   z.object({
     op: z.literal("reorder_sections"),
     order: z.array(sectionRefSchema),
@@ -203,6 +227,9 @@ export const editProposalSchema = z.object({
   // 自動では反映しきれない部分（担当者に引き継ぐ内容）。あれば運営へ通知する。
   // 「できません」で終わらせず、できる所は反映し、残りはここで人へ渡す。
   handoff: z.string().max(500).optional(),
+  // 写真がまだ届いていない配置依頼。次にLINEで届いた写真をここへ置く。
+  // 形が崩れていても提案全体は捨てない（写真待ちが無いだけ）。
+  awaitPhoto: photoSlotSchema.optional().catch(undefined),
 });
 export type EditProposal = z.infer<typeof editProposalSchema>;
 
@@ -222,6 +249,8 @@ export const OP_NAMES = [
   "set_access",
   "add_photo",
   "set_gallery",
+  "place_photo",
+  "remove_logo",
   "generate_image",
   "add_video",
   "remove_videos",

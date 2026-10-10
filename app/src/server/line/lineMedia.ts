@@ -4,7 +4,7 @@
 
 import { prisma } from "@/lib/db.js";
 import { siteDataSchema } from "@/lib/siteData.js";
-import type { EditOp } from "@/lib/editOps.js";
+import type { EditOp, PhotoSlot } from "@/lib/editOps.js";
 import { applyOps } from "@/server/edit/applyOps.js";
 import { getEntitlement } from "@/server/billing/entitlement.js";
 import { requireBlobStore, mediaKey } from "@/server/media/mediaStore.js";
@@ -20,7 +20,7 @@ const VIDEO_TYPES = new Set(["video/mp4", "video/quicktime", "video/webm"]);
 export const VIDEO_SECTION_KEY = "movie";
 
 export type DirectApplyResult =
-  | { status: "applied" }
+  | { status: "applied"; rejected: string[] }
   | { status: "no_change"; reason: string }
   | { status: "blocked"; blockedReason: "free_limit" | "canceled" | undefined };
 
@@ -63,7 +63,7 @@ export async function applyDirectOps(
     });
     await tx.generatedSite.update({ where: { id: site.id }, data: { currentVersionId: v.id } });
   });
-  return { status: "applied" };
+  return { status: "applied", rejected: rejected.map((r) => r.reason) };
 }
 
 /** 動画セクションが無ければ作り、そこへ動画を足す操作列。 */
@@ -115,6 +115,31 @@ export async function storeLineVideo(
   if (!VIDEO_TYPES.has(contentType)) return { status: "too_large_or_unavailable" };
   const saved = await store.put(media.bytes, contentType, mediaKey(`video-${facilityId ?? "draft"}`, contentType));
   return { status: "stored", url: saved.url };
+}
+
+/** 写真の置き場所を、返信文向けの日本語にする。 */
+export function slotLabel(slot: PhotoSlot, sectionHeading?: string): string {
+  switch (slot.to) {
+    case "logo":
+      return "ロゴ";
+    case "hero":
+      return "トップの大きい画像";
+    case "gallery":
+      return "写真欄";
+    case "section":
+      return sectionHeading ? `「${sectionHeading}」` : "追加したセクション";
+    case "service":
+      return `サービス内容の${slot.index ?? 1}つ目の写真`;
+    case "work":
+      return `作業内容の${slot.index ?? 1}つ目の写真`;
+  }
+}
+
+/** 新しく届いた写真を写真欄に入れ、置き場所の指定があればそこへ移す操作列。 */
+export function uploadedPhotoOps(url: string, slot: PhotoSlot | undefined): EditOp[] {
+  const add: EditOp = { op: "add_photo", photo: { url, alt: "事業所の写真", caption: "" } };
+  if (!slot || slot.to === "gallery") return [add];
+  return [add, { op: "place_photo", url, to: slot.to, section: slot.section, index: slot.index }];
 }
 
 /** 位置情報 → アクセス欄の地図位置。 */

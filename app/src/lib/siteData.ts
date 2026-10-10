@@ -217,6 +217,8 @@ export const siteDataSchema = z.object({
     // メインビジュアル（空なら従来のグラデーションのみ）。
     image: z.string().max(1000).default(""),
     imageAlt: z.string().max(200).default(""),
+    // ロゴ画像（空なら事業所名の文字だけ）。ヘッダーとフッターに表示。
+    logo: z.string().max(1000).default(""),
     // CTA直下のバッジ群（未確認は空。AI編集で事業所が付与）。
     highlights: z.array(highlightSchema).max(4).default([]),
     // 主ボタンの文言（空なら「見学・ご相談はこちら」）。

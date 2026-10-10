@@ -560,9 +560,12 @@ export function SiteTemplate({ data }: { data: SiteData }): ReactElement {
     <div className="site" data-theme={data.theme.preset} data-font={data.theme.font} style={style}>
       <header className="site-header">
         <div className="wrap">
-          <a className="brand" href="#hero">
-            {brandName}
-            <small>{data.hero.tagline || "就労継続支援B型"}</small>
+          <a className={data.hero.logo ? "brand has-logo" : "brand"} href="#hero">
+            {data.hero.logo ? <img className="brand-logo" src={data.hero.logo} alt="" /> : null}
+            <span>
+              {brandName}
+              <small>{data.hero.tagline || "就労継続支援B型"}</small>
+            </span>
           </a>
           <nav className="nav" aria-label="メインナビゲーション">
             {nav.map((link) => (
@@ -582,7 +585,10 @@ export function SiteTemplate({ data }: { data: SiteData }): ReactElement {
 
       <footer className="site-footer">
         <div className="wrap">
-          <span>{brandName}</span>
+          <span className="footer-brand">
+            {data.hero.logo ? <img className="brand-logo" src={data.hero.logo} alt="" /> : null}
+            {brandName}
+          </span>
           <span>
             {isPresentable(data.details.corpName)
               ? data.details.corpName.value

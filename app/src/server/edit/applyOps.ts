@@ -22,6 +22,7 @@ import {
   removeDetailExtra,
   setTheme,
 } from "./customSectionOps.js";
+import { placePhoto, removeLogo } from "./photoPlacement.js";
 
 export interface ApplyResult {
   data: SiteData;
@@ -146,6 +147,10 @@ function applyOne(data: SiteData, op: EditOp): SiteData {
           photos: [...data.gallery.photos, op.photo],
         },
       };
+    case "place_photo":
+      return placePhoto(data, op);
+    case "remove_logo":
+      return removeLogo(data);
     case "set_gallery":
       return {
         ...data,

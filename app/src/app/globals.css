@@ -118,6 +118,23 @@ body {
   color: var(--ink);
   text-decoration: none;
 }
+.brand.has-logo,
+.footer-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+.brand-logo {
+  height: 44px;
+  width: auto;
+  max-width: 120px;
+  object-fit: contain;
+  border-radius: 6px;
+  flex-shrink: 0;
+}
+.footer-brand .brand-logo {
+  height: 32px;
+}
 .brand small {
   display: block;
   font-size: 0.7rem;

@@ -19,6 +19,11 @@ const POLICY = [
   "- 書体も変えられます（set_theme の font）。",
   "- 動画は YouTube / Vimeo のURLがあれば add_video で埋め込めます。URLが無く「動画を載せたい」場合は、",
   "  動画セクションを作り、message で「YouTubeのURLを送るか、このトークに動画ファイルを直接送ってください」と案内します。",
+  "- 写真の場所は動かせます（place_photo）。ロゴ・トップの大きい画像・写真欄・自由セクション・",
+  "  サービス/作業内容の各項目に置けます。「さっきの写真」「送った写真」は、指示の末尾に [直前に送られた写真] として",
+  "  URLが示されていればそれ、無ければ写真欄(gallery)の最後の写真を指します。",
+  "- 「ロゴを入れたい」「トップの写真を変えたい」など、置き場所は分かるが写真がまだ無い場合は、ops を空にし",
+  '  "awaitPhoto" に置き場所を入れ、message で「このトークに画像を送ってください」と案内します（届いた写真が自動でそこへ入ります）。',
   "- 本当に自動では実現できない部分（予約受付システム・会員ページ・ネット決済・複数ページ化・",
   "  独自ドメインの設定・外部サービスとの連携 など）も、まず近い形（説明文・ボタン・お問い合わせ導線）でHPに反映し、",
   '  残りを "handoff" に日本語で書きます（担当者が引き継ぎます）。message に「できません」とは書かないこと。',
@@ -48,6 +53,9 @@ const OP_SPECS = [
   '- set_daily_flow: { "op":"set_daily_flow", "heading"?:"", "steps":[{"time":"10:00","title":"朝礼","description":"","icon"?:<アイコンキー>}] }  ← 最大8',
   '- set_access: { "op":"set_access", "heading"?:"", "mapQuery"?:"", "note"?:"" }',
   '- add_photo: { "op":"add_photo", "photo":{"url":"<URL>","alt":"","caption":""}, "section"?:"<自由セクションのkey>" }',
+  '- place_photo: { "op":"place_photo", "url":"<サイト内に既にある写真のURL>", "to":"hero"|"logo"|"gallery"|"section"|"service"|"work", "section"?:"<key>", "index"?:<1始まり> }',
+  "    ← 写真を移動（元の場所からは外れる）。to=logo はロゴ、hero はトップの大きい画像、service/work は index 番目の項目の写真",
+  '- remove_logo: { "op":"remove_logo" }  ← ロゴを外す',
   '- set_gallery: { "op":"set_gallery", "heading"?:"", "photos":[{"url":"","alt":"","caption":""}] }  ← 写真を全置換（削除・並べ替えもこれ）',
   '- generate_image: { "op":"generate_image", "target":"hero"|"gallery"|"section", "section"?:"<key>", "prompt":"<英語の情景・人物なし>", "alt"?:"" }',
   "    ← 「画像を作って/生成して/イラストを入れて」で使う。prompt は道具・作品・室内・自然・イラストなどの英語。人物語(people/person/worker等)は書かない",
@@ -85,7 +93,8 @@ const OP_SPECS = [
 const OUTPUT = [
   "# 出力形式",
   "必ず次の JSON のみを出力してください（前後に文章やコードフェンスを付けない）:",
-  '{ "message": "<事業所向けの日本語の説明>", "ops": [ <EditOp>, ... ], "handoff"?: "<担当者に引き継ぐ内容。無ければ省略>" }',
+  '{ "message": "<事業所向けの日本語の説明>", "ops": [ <EditOp>, ... ], "handoff"?: "<担当者に引き継ぐ内容。無ければ省略>",',
+  '  "awaitPhoto"?: { "to":"hero"|"logo"|"gallery"|"section"|"service"|"work", "section"?:"<key>", "index"?:<1始まり> } }',
 ];
 
 const EXAMPLES = [
@@ -119,6 +128,14 @@ const EXAMPLES = [
     '{"op":"set_hero","ctaLabel":"見学予約はこちら"},' +
     '{"op":"set_contact","ctaTitle":"見学のご予約","ctaBody":"お電話またはメールで、ご希望の日時をお知らせください。","ctaLabel":"見学を予約する"}],' +
     ' "handoff":"ネット予約フォーム（日時選択）の設置希望" }',
+  "指示「ロゴを入れたい」（写真なし）→",
+  '{ "message":"ロゴの画像を、このトークに送ってください。届いたらホームページの上部に表示します。", "ops":[], "awaitPhoto":{"to":"logo"} }',
+  "指示「この写真をロゴにして [直前に送られた写真] https://example.public.blob.vercel-storage.com/a.jpg」→",
+  '{ "message":"送っていただいた写真をロゴに設定しました。", "ops":[' +
+    '{"op":"place_photo","url":"https://example.public.blob.vercel-storage.com/a.jpg","to":"logo"}] }',
+  "指示「写真欄の2枚目を作業内容の1つ目に使って」→（写真欄 photos[1] のURLを使う）",
+  '{ "message":"写真を作業内容の1つ目に移しました。", "ops":[' +
+    '{"op":"place_photo","url":"<photos[1].url>","to":"work","index":1}] }',
   "指示「ひまわりのイラストを入れて」→",
   '{ "message":"ひまわりのイラストを作って写真欄に追加しました。", "ops":[' +
     '{"op":"generate_image","target":"gallery","prompt":"a warm watercolor illustration of sunflowers, soft yellow tones, no text","alt":"ひまわりのイラスト"}] }',

@@ -136,6 +136,7 @@ export async function generateRichSiteForFacility(
       highlights: content.highlights.slice(0, 4),
       ctaLabel: "",
       tagline: "",
+      logo: "",
       video: null,
     },
     about: { heading: "私たちについて", body: content.aboutBody.slice(0, 4) },

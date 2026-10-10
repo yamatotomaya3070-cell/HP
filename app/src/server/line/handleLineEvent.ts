@@ -35,6 +35,8 @@ import {
   locationOps,
   storeLineVideo,
   videoOps,
+  slotLabel,
+  uploadedPhotoOps,
   type DirectApplyResult,
 } from "./lineMedia.js";
 
@@ -106,7 +108,7 @@ export async function handleLineEvent(event: LineEvent): Promise<void> {
 
   // 生成後は編集モード。
   if (step === STEPS.EDITING && session.facilityId) {
-    await onEdit(session.facilityId, userId, text, replyToken);
+    await onEdit(session.facilityId, userId, text, replyToken, session.id, draft);
     return;
   }
 
@@ -182,19 +184,26 @@ async function onImage(
   const session = await prisma.lineUser.findUnique({ where: { id: sessionId } });
   const draft = (session?.draft ?? {}) as HearingDraft;
   const ids = [...(draft.uploadedImageIds ?? []), stored.id];
+  const isEditing = session?.step === STEPS.EDITING && Boolean(facilityId);
+  // 編集中は「この写真をロゴに」に備えて直前の写真を覚え、写真待ちの置き場所は使ったら消す。
+  const nextDraft: HearingDraft = isEditing
+    ? { ...draft, uploadedImageIds: ids, lastPhotoUrl: stored.url, pendingPhotoSlot: undefined }
+    : { ...draft, uploadedImageIds: ids };
   await prisma.lineUser.update({
     where: { id: sessionId },
-    data: { draft: { ...draft, uploadedImageIds: ids } as object },
+    data: { draft: nextDraft as object },
   });
 
-  // 編集モードなら、その場でギャラリーに追加。
-  if (session?.step === STEPS.EDITING && facilityId) {
-    const result = await applyDirectOps(
-      facilityId,
-      [{ op: "add_photo", photo: { url: stored.url, alt: "事業所の写真", caption: "" } }],
-      "LINE画像追加",
-    );
-    await replyDirectResult(facilityId, replyToken, result, "お写真をホームページに追加しました📷");
+  // 編集モードなら、その場で反映（「ロゴを入れたい」等の写真待ちがあればその場所へ）。
+  if (isEditing && facilityId) {
+    const slot = draft.pendingPhotoSlot;
+    const result = await applyDirectOps(facilityId, uploadedPhotoOps(stored.url, slot), "LINE画像追加");
+    const placed = result.status === "applied" && result.rejected.length === 0;
+    const text =
+      slot && slot.to !== "gallery" && placed
+        ? `お写真を${slotLabel(slot)}に設定しました📷`
+        : "お写真をホームページの写真欄に追加しました📷\nロゴやトップの画像など別の場所に置きたい場合は「この写真をロゴに」のように送ってください。";
+    await replyDirectResult(facilityId, replyToken, result, text);
   } else {
     await replyText(replyToken, ["お写真を受け取りました📷 ホームページ作成時に使用します。"]);
   }
@@ -414,6 +423,8 @@ async function onEdit(
   userId: string,
   text: string,
   replyToken: string,
+  sessionId: string,
+  draft: HearingDraft,
 ): Promise<void> {
   // 「大きい要求/困りごと」の明示的エスカレーション。
   if (/(担当者|オペレータ|人間|電話|問い合わせ|できない|難しい)/.test(text) && text.length < 30) {
@@ -432,9 +443,17 @@ async function onEdit(
         instruction: text,
         channel: "line",
         actor: "facility",
+        context: draft.lastPhotoUrl ? `[直前に送られた写真] ${draft.lastPhotoUrl}` : undefined,
       },
       model,
     );
+    // 直前の写真は1回の指示で使い切り、写真待ちの置き場所はAIの判断で更新する。
+    await prisma.lineUser.update({
+      where: { id: sessionId },
+      data: {
+        draft: { ...draft, lastPhotoUrl: undefined, pendingPhotoSlot: result.awaitPhoto } as object,
+      },
+    });
     // 無料枠を使い切ったら、その場で料金カードを出す（課金導線）。
     if (result.blockedReason === "free_limit") {
       await sendPricingCard(facilityId, replyToken, result.message);
@@ -456,7 +475,7 @@ async function onEdit(
     } else {
       // 引き継ぎ済みならその旨が message に入っている。そうでなければAIからの確認質問。
       const texts = [result.message || "どの部分をどのように変えたいか、もう少し詳しく教えてください。"];
-      if (!result.handedOff) {
+      if (!result.handedOff && !result.awaitPhoto) {
         texts.push("うまく伝わらない場合は「担当者」と送ってください。担当者が直接対応します。");
       }
       await replyText(replyToken, texts);

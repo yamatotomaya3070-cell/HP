@@ -10,6 +10,7 @@ import { type EditModel } from "./editModel.js";
 import { getEntitlement } from "@/server/billing/entitlement.js";
 import { collectHandoff, withHandoffNotice } from "./handoff.js";
 import { escalateToStaff } from "@/server/support/escalate.js";
+import type { PhotoSlot } from "@/lib/editOps.js";
 
 export type EditChannel = "email" | "editor" | "line";
 
@@ -19,6 +20,8 @@ export interface RunEditInput {
   channel: EditChannel;
   /** 監査ログの実行者（admin id / "facility" / "system"）。 */
   actor?: string;
+  /** モデルにだけ渡す補足（直前にLINEで送られた写真のURL等）。履歴の原文には含めない。 */
+  context?: string;
 }
 
 export interface RunEditResult {
@@ -37,6 +40,8 @@ export interface RunEditResult {
   remainingFreeEdits?: number;
   /** 自動で反映しきれず担当者へ引き継いだか。 */
   handedOff?: boolean;
+  /** 写真がまだ無い配置依頼（「ロゴを入れたい」）。次に届いた写真をここへ置く。 */
+  awaitPhoto?: PhotoSlot;
 }
 
 /** 事業所の現行サイトと有効バージョンを取得する。 */
@@ -97,7 +102,9 @@ export async function runEdit(
   // モデルへ提案を依頼（失敗は EditRequest に記録して上位へ）。
   let proposal;
   try {
-    proposal = await model.proposeEdits({ currentData: data, instruction: input.instruction });
+    const instruction = input.context ? `${input.instruction}
+${input.context}` : input.instruction;
+    proposal = await model.proposeEdits({ currentData: data, instruction });
   } catch (e) {
     await prisma.editRequest.update({
       where: { id: editRequest.id },
@@ -156,6 +163,7 @@ export async function runEdit(
       rejected,
       message,
       handedOff: handoff !== null,
+      awaitPhoto: proposal.awaitPhoto,
       slug: site.slug,
       siteId: site.id,
       versionId: site.currentVersionId!,
@@ -204,6 +212,7 @@ export async function runEdit(
     rejected,
     message,
     handedOff: handoff !== null,
+    awaitPhoto: proposal.awaitPhoto,
     slug: site.slug,
     siteId: site.id,
     versionId: newVersionId,
