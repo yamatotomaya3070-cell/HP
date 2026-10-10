@@ -10,10 +10,18 @@ import { z } from "zod";
 import {
   SECTIONS,
   THEME_PRESETS,
+  FONT_STYLES,
   listItemSchema,
   highlightSchema,
   flowStepSchema,
   photoSchema,
+  hexColorSchema,
+  customKeySchema,
+  sectionRefSchema,
+  tableRowSchema,
+  faqSchema,
+  newsSchema,
+  buttonSchema,
 } from "./siteData.js";
 
 /** confirmed 化できる事実フィールド（詳細セクション）。 */
@@ -38,6 +46,8 @@ export const editOpSchema = z.discriminatedUnion("op", [
     headline: z.string().min(1).max(120).optional(),
     subheadline: z.string().max(200).optional(),
     catchCopy: z.string().max(300).optional(),
+    ctaLabel: z.string().max(30).optional(),
+    tagline: z.string().max(40).optional(),
   }),
   z.object({
     op: z.literal("set_about"),
@@ -64,6 +74,16 @@ export const editOpSchema = z.discriminatedUnion("op", [
   z.object({
     op: z.literal("clear_detail"),
     field: z.enum(DETAIL_FIELDS),
+  }),
+  // 固定項目以外の掲載項目（定員・対象・利用料 等）を追加/更新（label一致で上書き）。
+  z.object({
+    op: z.literal("set_detail_extra"),
+    label: z.string().min(1).max(60),
+    value: z.string().min(1).max(400),
+  }),
+  z.object({
+    op: z.literal("remove_detail_extra"),
+    label: z.string().min(1).max(60),
   }),
   z.object({
     op: z.literal("set_contact"),
@@ -97,10 +117,11 @@ export const editOpSchema = z.discriminatedUnion("op", [
     mapQuery: z.string().max(300).optional(),
     note: z.string().max(400).optional(),
   }),
-  // ギャラリー写真を追加する（掲載は事業所の許可が前提）。
+  // 写真を追加する（掲載は事業所の許可が前提）。section 指定で自由セクションへ、無ければギャラリーへ。
   z.object({
     op: z.literal("add_photo"),
     photo: photoSchema,
+    section: customKeySchema.optional(),
   }),
   // ギャラリー写真を全置換／並べ替え。
   z.object({
@@ -111,23 +132,64 @@ export const editOpSchema = z.discriminatedUnion("op", [
   // AIで画像を生成して挿入する。target=hero はメインビジュアル、gallery はギャラリー追加。
   // prompt は人物なしの情景（作業道具・作品・室内・自然）。runEdit が生成→保存→URL化して
   // set_hero_media / add_photo に解決してから適用する。
+  // target=section は section(自由セクションのキー)へ写真として追加。
   z.object({
     op: z.literal("generate_image"),
-    target: z.enum(["hero", "gallery"]),
+    target: z.enum(["hero", "gallery", "section"]),
+    section: customKeySchema.optional(),
     prompt: z.string().min(1).max(400),
     alt: z.string().max(200).optional(),
   }),
+  // 配色・書体。primary/accent は任意色(#RRGGBB)。preset だけ指定した場合は任意色を解除。
   z.object({
     op: z.literal("set_theme"),
-    preset: z.enum(THEME_PRESETS),
+    preset: z.enum(THEME_PRESETS).optional(),
+    primary: hexColorSchema.optional(),
+    accent: hexColorSchema.optional(),
+    font: z.enum(FONT_STYLES).optional(),
+  }),
+  // 自由セクションを作成/更新（key一致で更新。与えたパーツだけ置換）。
+  // 動画・料金表・FAQ・お知らせ・SNS/予約ボタン・求人・作品紹介など、固定枠に無い要望の受け皿。
+  z.object({
+    op: z.literal("upsert_section"),
+    key: customKeySchema,
+    heading: z.string().min(1).max(80).optional(),
+    eyebrow: z.string().max(30).optional(),
+    style: z.enum(["plain", "tinted"]).optional(),
+    body: z.array(z.string().max(1000)).max(8).optional(),
+    items: z.array(listItemSchema).max(12).optional(),
+    rows: z.array(tableRowSchema).max(30).optional(),
+    faqs: z.array(faqSchema).max(20).optional(),
+    news: z.array(newsSchema).max(20).optional(),
+    buttons: z.array(buttonSchema).max(6).optional(),
+    photos: z.array(photoSchema).max(20).optional(),
+    // 新規作成時の配置（このセクションの直後）。省略時はお問い合わせの直前。
+    after: sectionRefSchema.optional(),
+  }),
+  z.object({
+    op: z.literal("remove_section"),
+    key: customKeySchema,
+  }),
+  // 動画を追加（YouTube / Vimeo のURL）。target=hero はメイン動画、section は自由セクションへ。
+  z.object({
+    op: z.literal("add_video"),
+    target: z.enum(["hero", "section"]),
+    section: customKeySchema.optional(),
+    url: z.string().min(1).max(500),
+    title: z.string().max(120).optional(),
+  }),
+  z.object({
+    op: z.literal("remove_videos"),
+    target: z.enum(["hero", "section"]),
+    section: customKeySchema.optional(),
   }),
   z.object({
     op: z.literal("reorder_sections"),
-    order: z.array(z.enum(SECTIONS)),
+    order: z.array(sectionRefSchema),
   }),
   z.object({
     op: z.literal("set_section_visibility"),
-    section: z.enum(SECTIONS),
+    section: sectionRefSchema,
     visible: z.boolean(),
   }),
 ]);
@@ -138,6 +200,9 @@ export type EditOp = z.infer<typeof editOpSchema>;
 export const editProposalSchema = z.object({
   message: z.string().max(2000),
   ops: z.array(editOpSchema).max(30),
+  // 自動では反映しきれない部分（担当者に引き継ぐ内容）。あれば運営へ通知する。
+  // 「できません」で終わらせず、できる所は反映し、残りはここで人へ渡す。
+  handoff: z.string().max(500).optional(),
 });
 export type EditProposal = z.infer<typeof editProposalSchema>;
 
@@ -152,10 +217,16 @@ export const OP_NAMES = [
   "set_daily_flow",
   "set_detail",
   "clear_detail",
+  "set_detail_extra",
+  "remove_detail_extra",
   "set_access",
   "add_photo",
   "set_gallery",
   "generate_image",
+  "add_video",
+  "remove_videos",
+  "upsert_section",
+  "remove_section",
   "set_contact",
   "set_theme",
   "reorder_sections",

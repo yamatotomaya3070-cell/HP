@@ -46,9 +46,46 @@ export const ICON_KEYS = [
 ] as const;
 export type IconKey = (typeof ICON_KEYS)[number];
 
-/** 配色プリセット（design reference: 緑＝安心/福祉、橙＝あたたかさ）。 */
+/** 配色プリセット（design reference: 緑＝安心/福祉、橙＝あたたかさ）。
+ *  プリセットは「出発点」。theme.primary/accent に任意色(#RRGGBB)を指定すると上書きされる。 */
 export const THEME_PRESETS = ["green", "orange", "greenOrange"] as const;
 export type ThemePreset = (typeof THEME_PRESETS)[number];
+
+/** 任意のブランドカラー。#RRGGBB のみ許可（CSSへ直接埋めるため厳格に検証）。 */
+export const HEX_COLOR = /^#[0-9a-fA-F]{6}$/;
+export const hexColorSchema = z
+  .string()
+  .regex(HEX_COLOR, "色は #RRGGBB 形式で指定してください");
+
+/** 書体。gothic＝標準、rounded＝やわらかい丸ゴシック、mincho＝落ち着いた明朝。 */
+export const FONT_STYLES = ["gothic", "rounded", "mincho"] as const;
+export type FontStyle = (typeof FONT_STYLES)[number];
+
+/** 自由セクションの識別子。layout では "custom:<key>" で参照する。 */
+export const CUSTOM_KEY = /^[a-z0-9][a-z0-9-]{0,31}$/;
+export const customKeySchema = z
+  .string()
+  .regex(CUSTOM_KEY, "セクションキーは英小文字・数字・ハイフンで指定してください");
+
+/** layout が参照できるセクション（固定セクション or "custom:<key>"）。 */
+export const sectionRefSchema = z.union([
+  z.enum(SECTIONS),
+  z.string().regex(/^custom:[a-z0-9][a-z0-9-]{0,31}$/),
+]);
+export type SectionRef = z.infer<typeof sectionRefSchema>;
+
+/** 自由セクションの layout 参照名。 */
+export function customRef(key: string): SectionRef {
+  return `custom:${key}`;
+}
+
+/** リンク先として許すURL。javascript: / data: 等は通さない（XSS対策）。 */
+export const SAFE_LINK =
+  /^(https?:\/\/[^\s"'<>]+|tel:[0-9+\-() ]+|mailto:[^\s@"'<>]+@[^\s@"'<>]+|#[A-Za-z0-9:_-]+)$/;
+export const safeLinkSchema = z
+  .string()
+  .max(1000)
+  .regex(SAFE_LINK, "リンクは https:// / tel: / mailto: のいずれかで指定してください");
 
 /** 事実項目の確認状態。unconfirmed は断定表示しない。 */
 export const FIELD_STATES = ["confirmed", "unconfirmed"] as const;
@@ -94,6 +131,81 @@ export const photoSchema = z.object({
 });
 export type Photo = z.infer<typeof photoSchema>;
 
+/** 動画。URLそのものは保存せず、検証済みの provider+id（またはアップロード先URL）だけを持つ。
+ *  iframe の src はテンプレ側で固定ホストから組み立てる＝任意サイトの埋め込みを許さない。 */
+export const videoSchema = z.discriminatedUnion("provider", [
+  z.object({
+    provider: z.literal("youtube"),
+    id: z.string().regex(/^[A-Za-z0-9_-]{6,20}$/),
+    title: z.string().max(120).default(""),
+  }),
+  z.object({
+    provider: z.literal("vimeo"),
+    id: z.string().regex(/^[0-9]{4,15}$/),
+    title: z.string().max(120).default(""),
+  }),
+  z.object({
+    // 事業所がLINE等で送った動画ファイル（Vercel Blob に保存済みのURLのみ）。
+    provider: z.literal("file"),
+    url: z
+      .string()
+      .max(1000)
+      .regex(/^https:\/\/[a-z0-9.-]+\.public\.blob\.vercel-storage\.com\/[^\s"'<>]+$/),
+    title: z.string().max(120).default(""),
+  }),
+]);
+export type Video = z.infer<typeof videoSchema>;
+
+/** ボタン（予約サイト・SNS・パンフレット等への導線）。 */
+export const buttonSchema = z.object({
+  label: z.string().min(1).max(40),
+  url: safeLinkSchema,
+});
+export type LinkButton = z.infer<typeof buttonSchema>;
+
+/** 表の1行（料金表・会社概要・定員など）。 */
+export const tableRowSchema = z.object({
+  label: z.string().min(1).max(60),
+  value: z.string().max(400),
+});
+export type TableRow = z.infer<typeof tableRowSchema>;
+
+/** よくある質問。 */
+export const faqSchema = z.object({
+  q: z.string().min(1).max(200),
+  a: z.string().max(800),
+});
+export type Faq = z.infer<typeof faqSchema>;
+
+/** お知らせ（日付付き）。 */
+export const newsSchema = z.object({
+  date: z.string().max(20).default(""),
+  title: z.string().min(1).max(120),
+  body: z.string().max(600).default(""),
+});
+export type News = z.infer<typeof newsSchema>;
+
+/**
+ * 自由セクション。固定の枠に収まらない要望（動画・料金表・FAQ・お知らせ・SNS導線・
+ * 求人・作品紹介…）を、この1つの汎用ブロックの組み合わせで表現する。
+ * 各パーツは任意で、テンプレは「本文→カード→表→FAQ→お知らせ→動画→写真→ボタン」の順に描画する。
+ */
+export const customSectionSchema = z.object({
+  key: customKeySchema,
+  heading: z.string().min(1).max(80),
+  eyebrow: z.string().max(30).default(""),
+  style: z.enum(["plain", "tinted"]).default("plain"),
+  body: z.array(z.string().max(1000)).max(8).default([]),
+  items: z.array(listItemSchema).max(12).default([]),
+  rows: z.array(tableRowSchema).max(30).default([]),
+  faqs: z.array(faqSchema).max(20).default([]),
+  news: z.array(newsSchema).max(20).default([]),
+  videos: z.array(videoSchema).max(6).default([]),
+  photos: z.array(photoSchema).max(20).default([]),
+  buttons: z.array(buttonSchema).max(6).default([]),
+});
+export type CustomSection = z.infer<typeof customSectionSchema>;
+
 export const siteDataSchema = z.object({
   version: z.literal(SITE_DATA_VERSION),
 
@@ -107,6 +219,12 @@ export const siteDataSchema = z.object({
     imageAlt: z.string().max(200).default(""),
     // CTA直下のバッジ群（未確認は空。AI編集で事業所が付与）。
     highlights: z.array(highlightSchema).max(4).default([]),
+    // 主ボタンの文言（空なら「見学・ご相談はこちら」）。
+    ctaLabel: z.string().max(30).default(""),
+    // 事業所名の下の小さな肩書き（空なら「就労継続支援B型」）。
+    tagline: z.string().max(40).default(""),
+    // メイン動画（あれば画像の代わりにヒーローへ表示）。
+    video: videoSchema.nullable().default(null),
   }),
   about: z.object({
     heading: z.string().max(80).default("私たちについて"),
@@ -148,6 +266,8 @@ export const siteDataSchema = z.object({
     accessTransport: factFieldSchema, // 送迎
     lunch: factFieldSchema, // 昼食
     wage: factFieldSchema, // 工賃
+    // 上記以外の掲載項目（定員・対象・利用料・開所日 など）。事業所の申告値のみ。
+    extra: z.array(tableRowSchema).max(20).default([]),
   }),
 
   // アクセス（地図）。geo があれば OpenStreetMap を埋め込む（Google埋込は X-Frame で不可）。
@@ -179,13 +299,20 @@ export const siteDataSchema = z.object({
     ctaLabel: z.string().max(40).default(""),
   }),
 
+  // 自由セクション（固定の枠に無い要望の受け皿）。
+  customSections: z.array(customSectionSchema).max(12).default([]),
+
   theme: z.object({
     preset: z.enum(THEME_PRESETS),
+    // 任意色（指定時はプリセットより優先）。
+    primary: hexColorSchema.optional(),
+    accent: hexColorSchema.optional(),
+    font: z.enum(FONT_STYLES).default("gothic"),
   }),
 
   layout: z.object({
-    sectionOrder: z.array(z.enum(SECTIONS)),
-    hidden: z.array(z.enum(SECTIONS)).default([]),
+    sectionOrder: z.array(sectionRefSchema),
+    hidden: z.array(sectionRefSchema).default([]),
   }),
 });
 

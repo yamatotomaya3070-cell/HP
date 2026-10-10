@@ -37,6 +37,7 @@ export interface HearingDraft {
   jobInfo?: string; // 事業所からの申告（既存HPがある場合は「現状との違い・変えたい点」）
   useAiImages?: boolean; // AIで雰囲気画像を生成するか（写真アップと併用可）
   uploadedImageIds?: string[]; // LINEでアップされた画像の mediaAsset id
+  uploadedVideoUrls?: string[]; // LINEで送られた動画の保存先URL（Vercel Blob）
   candidates?: DraftCandidate[]; // 照合で提示した候補
   matchedFacilityId?: string; // 確認が取れた既存事業所
 }

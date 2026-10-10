@@ -134,6 +134,9 @@ export async function generateRichSiteForFacility(
           : `${facility.name}の作業風景（イメージ）`
         : "",
       highlights: content.highlights.slice(0, 4),
+      ctaLabel: "",
+      tagline: "",
+      video: null,
     },
     about: { heading: "私たちについて", body: content.aboutBody.slice(0, 4) },
     services: {
@@ -166,6 +169,7 @@ export async function generateRichSiteForFacility(
       accessTransport: unconfirmedField(),
       lunch: unconfirmedField(),
       wage: unconfirmedField(),
+      extra: [],
     },
     access: {
       heading: "アクセス",
@@ -181,7 +185,8 @@ export async function generateRichSiteForFacility(
       ctaBody: "見学は随時受け付けています。まずは事業所の雰囲気をご覧ください。",
       ctaLabel: "まずはお気軽にご相談ください",
     },
-    theme: { preset: "greenOrange" },
+    customSections: [],
+    theme: { preset: "greenOrange", font: "gothic" },
     layout: {
       sectionOrder: [
         "hero",

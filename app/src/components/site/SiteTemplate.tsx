@@ -2,16 +2,20 @@
 // 事業所ごとの差分は props の data に閉じ、このコードは事業所間で共有・不変。
 
 import type { ReactElement } from "react";
+import type { CSSProperties } from "react";
 import {
-  SECTIONS,
   type FactField,
   type IconKey,
   type ListItem,
   type Section,
+  type SectionRef,
   type SiteData,
   isPresentable,
 } from "@/lib/siteData.js";
+import { themeStyleVars, fontFamily } from "@/lib/themeColors.js";
 import { Icon } from "./Icon.js";
+import { CustomSectionView, VideoPlayer } from "./CustomSection.js";
+import { orderedSections } from "@/lib/sectionOrder.js";
 
 const DETAIL_LABELS: Record<string, string> = {
   corpName: "運営法人",
@@ -30,33 +34,6 @@ const DETAIL_LABELS: Record<string, string> = {
 /** 電話番号を tel: リンク用に整形する。 */
 function telHref(value: string): string {
   return `tel:${value.replace(/[^0-9+]/g, "")}`;
-}
-
-/** 保存済みの section 順を尊重しつつ、未登録の正規セクションを本来の位置へ補完する。
- *  既存データ（新セクション未登録）でも一日の流れ/アクセスが描画されるようにする。 */
-function orderedSections(data: SiteData): Section[] {
-  const hidden = new Set<Section>(data.layout.hidden);
-  // 保存順（重複除去）。
-  const saved = data.layout.sectionOrder.filter(
-    (s, i, arr) => arr.indexOf(s) === i,
-  );
-  const savedSet = new Set<Section>(saved);
-  const result: Section[] = [];
-  let si = 0;
-  for (const canonical of SECTIONS) {
-    // 保存順に存在する canonical は、その相対位置で流し込む。
-    while (si < saved.length && saved[si] === canonical) {
-      result.push(saved[si]);
-      si += 1;
-    }
-    // 保存順に無い正規セクションは、本来の位置に補完する。
-    if (!savedSet.has(canonical)) result.push(canonical);
-  }
-  // 保存順の取りこぼし（順序が正規と食い違う場合）を末尾へ。
-  for (; si < saved.length; si += 1) {
-    if (!result.includes(saved[si])) result.push(saved[si]);
-  }
-  return result.filter((s) => !hidden.has(s));
 }
 
 /** 未確認セクションの共通「準備中」表示。断定を避ける。 */
@@ -173,9 +150,11 @@ function DetailRow({
 function HeroSection(data: SiteData): ReactElement {
   const tel = data.details.tel;
   const hasImage = data.hero.image.length > 0;
+  const video = data.hero.video;
+  const hasVisual = hasImage || video !== null;
   return (
     <section
-      className={`hero${hasImage ? " has-image" : ""}`}
+      className={`hero${hasVisual ? " has-image" : ""}`}
       id="hero"
       aria-labelledby="hero-h"
       key="hero"
@@ -192,7 +171,7 @@ function HeroSection(data: SiteData): ReactElement {
           <div className="hero-actions">
             <a className="hero-cta" href="#contact">
               <Icon name="calendar" size={20} />
-              見学・ご相談はこちら
+              {data.hero.ctaLabel || "見学・ご相談はこちら"}
             </a>
             {isPresentable(tel) ? (
               <a className="hero-tel" href={telHref(tel.value as string)}>
@@ -212,7 +191,11 @@ function HeroSection(data: SiteData): ReactElement {
             </ul>
           ) : null}
         </div>
-        {hasImage ? (
+        {video ? (
+          <div className="hero-visual hero-video">
+            <VideoPlayer video={video} />
+          </div>
+        ) : hasImage ? (
           <div className="hero-visual">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
@@ -342,8 +325,13 @@ function AccessSection(data: SiteData): ReactElement | null {
   );
 }
 
-function renderSection(section: Section, data: SiteData): ReactElement | null {
-  switch (section) {
+function renderSection(section: SectionRef, data: SiteData): ReactElement | null {
+  if (section.startsWith("custom:")) {
+    const key = section.slice("custom:".length);
+    const custom = data.customSections.find((c) => c.key === key);
+    return custom ? <CustomSectionView section={custom} key={section} /> : null;
+  }
+  switch (section as Section) {
     case "hero":
       return HeroSection(data);
 
@@ -412,15 +400,22 @@ function renderSection(section: Section, data: SiteData): ReactElement | null {
         "lunch",
         "wage",
       ];
-      const rows = order
-        .map((k) => {
+      const rows = [
+        ...order.map((k) => {
           const field = d[k];
-          if (typeof field === "string") return null; // heading は除外
+          if (typeof field === "string" || Array.isArray(field)) return null; // heading/extra は除外
           return (
             <DetailRow key={`d-${k}`} fieldKey={k as string} field={field} />
           );
-        })
-        .filter(Boolean);
+        }),
+        // 事業所が申告した追加項目（定員・対象・利用料 など）。
+        ...d.extra.map((row, i) => (
+          <div key={`dx-${i}`}>
+            <dt>{row.label}</dt>
+            <dd>{row.value}</dd>
+          </div>
+        )),
+      ].filter(Boolean);
       return (
         <section
           className="section"
@@ -529,24 +524,52 @@ function renderSection(section: Section, data: SiteData): ReactElement | null {
   }
 }
 
+const NAV_LABELS: Partial<Record<Section, string>> = {
+  about: "私たちについて",
+  services: "サービス",
+  dailyFlow: "一日の流れ",
+  details: "事業所情報",
+  access: "アクセス",
+};
+const MAX_NAV = 6;
+
+/** 表示中のセクションからヘッダーのナビを作る（自由セクションも見出しで並ぶ）。 */
+function navLinks(sections: SectionRef[], data: SiteData): { href: string; label: string }[] {
+  const links = sections.flatMap((ref) => {
+    if (ref.startsWith("custom:")) {
+      const key = ref.slice("custom:".length);
+      const c = data.customSections.find((x) => x.key === key);
+      return c ? [{ href: `#custom-${key}`, label: c.heading.slice(0, 10) }] : [];
+    }
+    const label = NAV_LABELS[ref as Section];
+    return label ? [{ href: `#${ref}`, label }] : [];
+  });
+  return links.slice(0, MAX_NAV);
+}
+
 export function SiteTemplate({ data }: { data: SiteData }): ReactElement {
   const sections = orderedSections(data);
   const brandName = data.hero.headline;
+  const style: CSSProperties = {
+    ...(themeStyleVars(data.theme) ?? {}),
+    ...(fontFamily(data.theme.font) ? { fontFamily: fontFamily(data.theme.font) as string } : {}),
+  } as CSSProperties;
+  const nav = navLinks(sections, data);
 
   return (
-    <div className="site" data-theme={data.theme.preset}>
+    <div className="site" data-theme={data.theme.preset} data-font={data.theme.font} style={style}>
       <header className="site-header">
         <div className="wrap">
           <a className="brand" href="#hero">
             {brandName}
-            <small>就労継続支援B型</small>
+            <small>{data.hero.tagline || "就労継続支援B型"}</small>
           </a>
           <nav className="nav" aria-label="メインナビゲーション">
-            <a href="#about">私たちについて</a>
-            <a href="#services">サービス</a>
-            <a href="#dailyFlow">一日の流れ</a>
-            <a href="#details">事業所情報</a>
-            <a href="#access">アクセス</a>
+            {nav.map((link) => (
+              <a href={link.href} key={link.href}>
+                {link.label}
+              </a>
+            ))}
           </nav>
           <a className="header-cta" href="#contact">
             <Icon name="calendar" size={18} />

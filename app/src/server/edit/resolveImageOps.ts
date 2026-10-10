@@ -12,6 +12,8 @@ import { saveGeneratedImage } from "@/server/media/imageStore.js";
 export interface ResolveResult {
   ops: EditOp[];
   generated: number;
+  /** 生成に失敗した画像（事業所へ正直に伝え、担当者へ回すために返す）。 */
+  failures: string[];
 }
 
 /** generate_image を実生成して具体的なメディアopへ解決する。 */
@@ -21,6 +23,7 @@ export async function resolveImageOps(
 ): Promise<ResolveResult> {
   const out: EditOp[] = [];
   let generated = 0;
+  const failures: string[] = [];
   let gen: ImageGenerator | null = null;
 
   for (const op of ops) {
@@ -41,13 +44,16 @@ export async function resolveImageOps(
         out.push({
           op: "add_photo",
           photo: { url: stored.url, alt: op.alt ?? "", caption: "" },
+          // target=section なら自由セクションへ（キー不正は applyOps が理由付きで不採用にする）。
+          ...(op.target === "section" ? { section: op.section } : {}),
         });
       }
       generated += 1;
     } catch (e) {
       console.log(`画像生成スキップ(generate_image): ${(e as Error).message}`);
+      failures.push(op.alt || op.prompt.slice(0, 40));
     }
   }
 
-  return { ops: out, generated };
+  return { ops: out, generated, failures };
 }

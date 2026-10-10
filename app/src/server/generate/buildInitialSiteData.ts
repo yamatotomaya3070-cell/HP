@@ -55,6 +55,9 @@ export function buildInitialSiteData(
       image: "",
       imageAlt: "",
       highlights: [],
+      ctaLabel: "",
+      tagline: "",
+      video: null,
     },
 
     about: {
@@ -95,6 +98,7 @@ export function buildInitialSiteData(
       accessTransport: unconfirmedField(),
       lunch: unconfirmedField(),
       wage: unconfirmedField(),
+      extra: [],
     },
 
     // 住所が confirmed なら details.address から「地図で開く」リンクを表示（mapQuery 空でOK）。
@@ -120,7 +124,10 @@ export function buildInitialSiteData(
 
     theme: {
       preset: options.theme ?? "greenOrange",
+      font: "gothic",
     },
+
+    customSections: [],
 
     layout: {
       sectionOrder: [

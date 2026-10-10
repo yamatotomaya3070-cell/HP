@@ -79,6 +79,32 @@ export async function getMessageContent(messageId: string): Promise<Uint8Array |
   }
 }
 
+/** 受信コンテンツ（動画など）を種類付きで取得する。上限超過・未準備・失敗は null。 */
+export async function getMessageMedia(
+  messageId: string,
+  maxBytes: number,
+): Promise<{ bytes: Uint8Array; contentType: string } | null> {
+  const token = process.env.LINE_CHANNEL_ACCESS_TOKEN;
+  if (!token) return null;
+  try {
+    const res = await fetch(`https://api-data.line.me/v2/bot/message/${messageId}/content`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    if (!res.ok) return null;
+    const length = Number(res.headers.get("content-length") ?? "0");
+    if (length > maxBytes) return null;
+    const buf = Buffer.from(await res.arrayBuffer());
+    if (buf.byteLength > maxBytes) return null;
+    return {
+      bytes: new Uint8Array(buf),
+      contentType: res.headers.get("content-type") ?? "application/octet-stream",
+    };
+  } catch (e) {
+    console.log(`LINEコンテンツ取得に失敗: ${(e as Error).message}`);
+    return null;
+  }
+}
+
 async function callApi(path: string, body: unknown): Promise<void> {
   const token = process.env.LINE_CHANNEL_ACCESS_TOKEN;
   if (!token) throw new Error("LINE_CHANNEL_ACCESS_TOKEN 未設定");

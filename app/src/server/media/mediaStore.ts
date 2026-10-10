@@ -43,6 +43,9 @@ export function extForContentType(contentType: string): string {
     "image/webp": "webp",
     "image/avif": "avif",
     "image/gif": "gif",
+    "video/mp4": "mp4",
+    "video/quicktime": "mov",
+    "video/webm": "webm",
   };
   return map[contentType.toLowerCase()] ?? "bin";
 }

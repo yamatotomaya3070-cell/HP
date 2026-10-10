@@ -26,6 +26,17 @@ import { generateRichSiteForFacility } from "@/server/generate/generateRichSite.
 import { runEdit } from "@/server/edit/runEdit.js";
 import { createEditModel } from "@/server/edit/editModelFactory.js";
 import { saveGeneratedImage } from "@/server/media/imageStore.js";
+import { escalateToStaff } from "@/server/support/escalate.js";
+import { getEntitlement } from "@/server/billing/entitlement.js";
+import {
+  applyDirectOps,
+  hasVideoSection,
+  MAX_DRAFT_VIDEOS,
+  locationOps,
+  storeLineVideo,
+  videoOps,
+  type DirectApplyResult,
+} from "./lineMedia.js";
 
 const APP_BASE = () => process.env.APP_BASE_URL ?? "http://localhost:3000";
 
@@ -44,6 +55,25 @@ export async function handleLineEvent(event: LineEvent): Promise<void> {
   // 画像メッセージ: アップロードを保存し、ドラフトに積む。
   if (event.message?.type === "image" && event.message.id) {
     await onImage(session.id, userId, event.message.id, replyToken, session.facilityId ?? undefined);
+    return;
+  }
+
+  if (event.message?.type === "video" && event.message.id) {
+    await onVideo(session.id, userId, event.message.id, replyToken, session.step as Step, session.facilityId ?? undefined);
+    return;
+  }
+  if (event.message?.type === "location") {
+    await onLocation(userId, event.message, replyToken, session.step as Step, session.facilityId ?? undefined);
+    return;
+  }
+  // ファイル・音声は自動では読み取らず、担当者が確認する（無言で捨てない）。
+  if (event.message?.type === "file" || event.message?.type === "audio") {
+    const what = event.message.type === "file" ? `ファイル（${event.message.fileName ?? "名称不明"}）` : "音声メッセージ";
+    await escalate(session.facilityId ?? null, userId, `${what}を受信。内容の確認・HP反映をお願いします。`);
+    await replyText(replyToken, [
+      `${what}を受け取りました。担当者が内容を確認して、ホームページに反映します。`,
+      "お急ぎの変更は、このトークに文章でもお送りください。",
+    ]);
     return;
   }
 
@@ -159,11 +189,117 @@ async function onImage(
 
   // 編集モードなら、その場でギャラリーに追加。
   if (session?.step === STEPS.EDITING && facilityId) {
-    await addUploadedPhoto(facilityId, stored.url);
-    await replyText(replyToken, ["お写真をホームページに追加しました📷"]);
+    const result = await applyDirectOps(
+      facilityId,
+      [{ op: "add_photo", photo: { url: stored.url, alt: "事業所の写真", caption: "" } }],
+      "LINE画像追加",
+    );
+    await replyDirectResult(facilityId, replyToken, result, "お写真をホームページに追加しました📷");
   } else {
     await replyText(replyToken, ["お写真を受け取りました📷 ホームページ作成時に使用します。"]);
   }
+}
+
+/** 直接反映の結果を返信する（料金ゲートで止まったら料金カード/停止案内）。 */
+async function replyDirectResult(
+  facilityId: string,
+  replyToken: string,
+  result: DirectApplyResult,
+  appliedText: string,
+): Promise<void> {
+  if (result.status === "applied") {
+    const site = await prisma.generatedSite.findFirst({
+      where: { facilityId },
+      orderBy: { createdAt: "asc" },
+      select: { slug: true },
+    });
+    const link = site ? [`▼ 更新後のプレビュー
+${APP_BASE()}/preview/${site.slug}`] : [];
+    await replyText(replyToken, [appliedText, ...link]);
+    return;
+  }
+  if (result.status === "blocked") {
+    if (result.blockedReason === "free_limit") {
+      await sendPricingCard(facilityId, replyToken, "無料でお試しいただける修正は終了しました。ご登録いただくと、続けて反映できます。");
+      return;
+    }
+    await replyText(replyToken, [
+      "現在、ご契約が終了しているため編集を停止しています。",
+      "再開をご希望の場合は「再契約」と送ってください（担当者よりご案内します）。",
+    ]);
+    return;
+  }
+  await escalate(facilityId, "", `直接反映できず: ${result.reason}`);
+  await replyText(replyToken, ["受け取りました。担当者が確認して反映します。"]);
+}
+
+async function onVideo(
+  sessionId: string,
+  userId: string,
+  messageId: string,
+  replyToken: string,
+  step: Step,
+  facilityId?: string,
+): Promise<void> {
+  // 保存（容量を使う）前に、編集できる状態か・預かり上限を確認する。
+  if (step === STEPS.EDITING && facilityId) {
+    const entitlement = await getEntitlement(facilityId);
+    if (!entitlement.canEdit) {
+      await replyDirectResult(facilityId, replyToken, { status: "blocked", blockedReason: entitlement.blockedReason }, "");
+      return;
+    }
+  } else {
+    const current = await prisma.lineUser.findUnique({ where: { id: sessionId } });
+    const queued = ((current?.draft ?? {}) as HearingDraft).uploadedVideoUrls ?? [];
+    if (queued.length >= MAX_DRAFT_VIDEOS) {
+      await replyText(replyToken, [
+        `動画はホームページ完成前には${MAX_DRAFT_VIDEOS}本までお預かりしています。完成後に、このトークへ追加でお送りください。`,
+      ]);
+      return;
+    }
+  }
+  const stored = await storeLineVideo(messageId, facilityId);
+  if (stored.status !== "stored") {
+    // 保存先未設定・大きすぎ等。動画はLINEの管理画面に残るので、担当者が拾って掲載する。
+    const why = stored.status === "not_configured" ? "動画保存先(Blob)未設定" : "サイズ超過または取得失敗";
+    await escalate(facilityId ?? null, userId, `動画を受信（${why}）。LINE管理画面から動画を取得してHPに掲載してください。`);
+    await replyText(replyToken, [
+      "動画を受け取りました🎬 担当者がホームページに載せて、ご連絡します。",
+      "YouTubeに上げている動画があれば、そのURLを送っていただくとすぐに載せられます。",
+    ]);
+    return;
+  }
+
+  if (step === STEPS.EDITING && facilityId) {
+    const ops = videoOps(stored.url, await hasVideoSection(facilityId));
+    const result = await applyDirectOps(facilityId, ops, "LINE動画追加");
+    await replyDirectResult(facilityId, replyToken, result, "動画をホームページに追加しました🎬");
+    return;
+  }
+  // ヒアリング中は下書きに積み、生成後に載せる。
+  const session = await prisma.lineUser.findUnique({ where: { id: sessionId } });
+  const draft = (session?.draft ?? {}) as HearingDraft;
+  await prisma.lineUser.update({
+    where: { id: sessionId },
+    data: { draft: { ...draft, uploadedVideoUrls: [...(draft.uploadedVideoUrls ?? []), stored.url] } as object },
+  });
+  await replyText(replyToken, ["動画を受け取りました🎬 ホームページ作成時に載せます。"]);
+}
+
+async function onLocation(
+  userId: string,
+  message: NonNullable<LineEvent["message"]>,
+  replyToken: string,
+  step: Step,
+  facilityId?: string,
+): Promise<void> {
+  const ops = locationOps(message.address, message.title);
+  if (step !== STEPS.EDITING || !facilityId || ops.length === 0) {
+    await replyText(replyToken, ["位置情報を受け取りました。ホームページ完成後に送っていただくと、地図の位置に反映します📍"]);
+    return;
+  }
+  const result = await applyDirectOps(facilityId, ops, "LINE位置情報");
+  await replyDirectResult(facilityId, replyToken, result, "アクセスの地図位置を更新しました📍");
 }
 
 async function runGenerate(
@@ -196,6 +332,16 @@ async function runGenerate(
     // ヒーローに使った1枚を除き、残りをギャラリーへ。
     for (const id of heroFromUpload ? uploadedIds.slice(1) : uploadedIds) {
       await addUploadedPhoto(facility.id, `/api/media/${id}`);
+    }
+
+    // ヒアリング中に頂いた動画は「紹介動画」セクションへ。
+    const videos = draft.uploadedVideoUrls ?? [];
+    if (videos.length > 0) {
+      const ops = videos.flatMap((v, i) => videoOps(v, i > 0));
+      const added = await applyDirectOps(facility.id, ops, "LINE動画追加(生成時)");
+      if (added.status !== "applied") {
+        await escalate(facility.id, userId, `ヒアリング中に頂いた動画を掲載できず（${added.status}）。手動で掲載してください: ${videos.join(" ")}`);
+      }
     }
 
     const url = `${APP_BASE()}/preview/${r.slug}`;
@@ -308,10 +454,12 @@ async function onEdit(
       }
       await replyText(replyToken, texts);
     } else {
-      await replyText(replyToken, [
-        result.message ||
-          "うまく変更できませんでした。別の言い方でお試しください。難しい場合は「担当者」と送ってください。",
-      ]);
+      // 引き継ぎ済みならその旨が message に入っている。そうでなければAIからの確認質問。
+      const texts = [result.message || "どの部分をどのように変えたいか、もう少し詳しく教えてください。"];
+      if (!result.handedOff) {
+        texts.push("うまく伝わらない場合は「担当者」と送ってください。担当者が直接対応します。");
+      }
+      await replyText(replyToken, texts);
     }
   } catch (e) {
     // 解約ガード等でエンジンが拒否した場合を含む。
@@ -324,7 +472,10 @@ async function onEdit(
       if (/再契約|再開/.test(text)) await escalate(facilityId, userId, "再契約希望");
       return;
     }
-    await replyText(replyToken, ["エラーが発生しました。少し時間をおいてお試しください。"]);
+    // runEdit 側で担当者へ引き継ぎ済み（AI応答の失敗も人が拾う）。
+    await replyText(replyToken, [
+      "うまく処理できなかったため、担当者に共有しました。確認して反映し、ご連絡します🙇",
+    ]);
     console.log(`LINE編集失敗: ${msg}`);
   }
 }
@@ -423,20 +574,7 @@ async function escalate(
   userId: string,
   text: string,
 ): Promise<void> {
-  await prisma.auditLog.create({
-    data: {
-      facilityId,
-      action: "line.escalation",
-      actor: "facility",
-      after: { lineUserId: userId, text },
-    },
-  });
-  const opUserId = process.env.LINE_OPERATOR_USER_ID;
-  if (opUserId) {
-    const { pushText } = await import("./client.js");
-    const who = facilityId ? `事業所ID ${facilityId}` : `未紐付け（LINE ${userId}）`;
-    await pushText(opUserId, [`【要対応】${who}\n内容: ${text}`]);
-  }
+  await escalateToStaff({ facilityId, text, channel: "line", lineUserId: userId || undefined });
 }
 
 // ── LINE Webhook イベント型（必要分のみ） ──
@@ -444,5 +582,16 @@ export interface LineEvent {
   type: string;
   replyToken?: string;
   source?: { userId?: string; type?: string };
-  message?: { type?: string; id?: string; text?: string };
+  message?: {
+    type?: string;
+    id?: string;
+    text?: string;
+    // location
+    title?: string;
+    address?: string;
+    latitude?: number;
+    longitude?: number;
+    // file
+    fileName?: string;
+  };
 }

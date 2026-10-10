@@ -690,3 +690,120 @@ body {
     scroll-behavior: auto !important;
   }
 }
+
+/* ── 自由セクション・動画（customSections） ───────────── */
+.custom-section.tinted {
+  background: var(--tint);
+}
+.custom-stack {
+  display: grid;
+  gap: 1.5rem;
+}
+.custom-stack > .eyebrow {
+  justify-self: start;
+}
+.custom-stack > .eyebrow,
+.custom-stack > .section-title {
+  margin-bottom: 0;
+}
+.custom-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
+.video-grid {
+  display: grid;
+  gap: 1.25rem;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr));
+}
+.video-frame {
+  margin: 0;
+}
+.video-frame iframe,
+.video-frame video {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  border: 0;
+  border-radius: var(--radius);
+  background: #000;
+  box-shadow: var(--shadow);
+}
+.video-frame figcaption {
+  margin-top: 0.5rem;
+  color: var(--ink-soft);
+  font-size: 0.92rem;
+}
+.hero-visual.hero-video {
+  aspect-ratio: auto;
+  box-shadow: none;
+  overflow: visible;
+}
+
+.faq-list {
+  display: grid;
+  gap: 0.75rem;
+  max-width: var(--measure);
+}
+.faq-item {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 1rem 1.25rem;
+  box-shadow: var(--shadow-sm);
+}
+.faq-item summary {
+  cursor: pointer;
+  font-weight: 700;
+  display: flex;
+  gap: 0.75rem;
+  align-items: baseline;
+}
+.faq-item summary:focus-visible {
+  outline: 3px solid var(--primary);
+  outline-offset: 4px;
+  border-radius: 6px;
+}
+.faq-q {
+  color: var(--primary);
+  font-weight: 800;
+}
+.faq-item p {
+  margin: 0.75rem 0 0;
+  color: var(--ink-soft);
+}
+
+.news-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  max-width: var(--measure);
+}
+.news-list li {
+  display: grid;
+  grid-template-columns: 7.5rem 1fr;
+  gap: 1rem;
+  padding: 1rem 0;
+  border-bottom: 1px solid var(--line);
+}
+.news-list time {
+  color: var(--primary-strong);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.news-list h3 {
+  margin: 0;
+  font-size: 1.05rem;
+}
+.news-list p {
+  margin: 0.35rem 0 0;
+  color: var(--ink-soft);
+}
+@media (max-width: 640px) {
+  .news-list li {
+    grid-template-columns: 1fr;
+    gap: 0.25rem;
+  }
+}

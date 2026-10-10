@@ -8,6 +8,8 @@ import { applyOps } from "./applyOps.js";
 import { resolveImageOps } from "./resolveImageOps.js";
 import { type EditModel } from "./editModel.js";
 import { getEntitlement } from "@/server/billing/entitlement.js";
+import { collectHandoff, withHandoffNotice } from "./handoff.js";
+import { escalateToStaff } from "@/server/support/escalate.js";
 
 export type EditChannel = "email" | "editor" | "line";
 
@@ -33,6 +35,8 @@ export interface RunEditResult {
   blockedReason?: "free_limit" | "canceled";
   /** 無料プランの残り回数（適用後の値）。有料プランでは undefined。 */
   remainingFreeEdits?: number;
+  /** 自動で反映しきれず担当者へ引き継いだか。 */
+  handedOff?: boolean;
 }
 
 /** 事業所の現行サイトと有効バージョンを取得する。 */
@@ -99,12 +103,35 @@ export async function runEdit(
       where: { id: editRequest.id },
       data: { status: "failed", rejectionReason: (e as Error).message },
     });
+    // AIが応答できなかった依頼も、人が拾えるよう引き継ぐ（各チャネルはエラー文言を出す）。
+    await escalateToStaff({
+      facilityId: input.facilityId,
+      channel: input.channel,
+      text: `依頼: ${input.instruction}\nAI編集が失敗: ${(e as Error).message}`,
+    }).catch((err) => console.log(`引き継ぎ記録に失敗: ${(err as Error).message}`));
     throw e;
   }
 
   // 画像生成オペ(generate_image)は副作用を伴うため、適用前に実生成→URL化して解決する。
   const resolved = await resolveImageOps(input.facilityId, proposal.ops);
   const { data: nextData, appliedCount, rejected } = applyOps(data, resolved.ops);
+
+  // 反映しきれなかった部分は「できません」で終わらせず、担当者へ引き継ぐ。
+  const handoff = collectHandoff({
+    modelHandoff: proposal.handoff,
+    rejectedReasons: rejected.map((r) => r.reason),
+    imageFailures: resolved.failures,
+  });
+  if (handoff) {
+    await escalateToStaff({
+      facilityId: input.facilityId,
+      channel: input.channel,
+      text: `依頼: ${input.instruction}\n${handoff}`,
+    }).catch((err) => console.log(`引き継ぎ記録に失敗: ${(err as Error).message}`));
+  }
+  const message = handoff
+    ? withHandoffNotice(proposal.message, appliedCount > 0)
+    : proposal.message;
 
   await prisma.editRequest.update({
     where: { id: editRequest.id },
@@ -115,6 +142,7 @@ export async function runEdit(
         ops: proposal.ops,
         message: proposal.message,
         imagesGenerated: resolved.generated,
+        handoff,
       },
       rejectionReason: appliedCount === 0 ? "適用可能な変更がありませんでした" : null,
     },
@@ -126,7 +154,8 @@ export async function runEdit(
       applied: false,
       appliedCount: 0,
       rejected,
-      message: proposal.message,
+      message,
+      handedOff: handoff !== null,
       slug: site.slug,
       siteId: site.id,
       versionId: site.currentVersionId!,
@@ -173,7 +202,8 @@ export async function runEdit(
     applied: true,
     appliedCount,
     rejected,
-    message: proposal.message,
+    message,
+    handedOff: handoff !== null,
     slug: site.slug,
     siteId: site.id,
     versionId: newVersionId,

@@ -3,7 +3,7 @@
 
 import {
   type SiteData,
-  type Section,
+  type SectionRef,
   siteDataSchema,
 } from "@/lib/siteData.js";
 import {
@@ -11,6 +11,17 @@ import {
   type DetailField,
   editOpSchema,
 } from "@/lib/editOps.js";
+import {
+  OpRejection,
+  upsertSection,
+  removeSection,
+  addVideo,
+  removeVideos,
+  addSectionPhoto,
+  setDetailExtra,
+  removeDetailExtra,
+  setTheme,
+} from "./customSectionOps.js";
 
 export interface ApplyResult {
   data: SiteData;
@@ -45,6 +56,8 @@ function applyOne(data: SiteData, op: EditOp): SiteData {
           headline: op.headline ?? data.hero.headline,
           subheadline: op.subheadline ?? data.hero.subheadline,
           catchCopy: op.catchCopy ?? data.hero.catchCopy,
+          ctaLabel: op.ctaLabel ?? data.hero.ctaLabel,
+          tagline: op.tagline ?? data.hero.tagline,
         },
       };
     case "set_hero_media":
@@ -112,7 +125,20 @@ function applyOne(data: SiteData, op: EditOp): SiteData {
           geo: data.access.geo,
         },
       };
+    case "set_detail_extra":
+      return setDetailExtra(data, { label: op.label, value: op.value });
+    case "remove_detail_extra":
+      return removeDetailExtra(data, op.label);
+    case "upsert_section":
+      return upsertSection(data, op);
+    case "remove_section":
+      return removeSection(data, op.key);
+    case "add_video":
+      return addVideo(data, op);
+    case "remove_videos":
+      return removeVideos(data, op);
     case "add_photo":
+      if (op.section) return addSectionPhoto(data, op.section, op.photo);
       return {
         ...data,
         gallery: {
@@ -145,10 +171,10 @@ function applyOne(data: SiteData, op: EditOp): SiteData {
         },
       };
     case "set_theme":
-      return { ...data, theme: { preset: op.preset } };
+      return setTheme(data, op);
     case "reorder_sections": {
       // 与えられた順序に、欠けているセクションを元の順で末尾補完（全セクション網羅を保証）。
-      const seen = new Set<Section>(op.order);
+      const seen = new Set<SectionRef>(op.order);
       const rest = data.layout.sectionOrder.filter((s) => !seen.has(s));
       return {
         ...data,
@@ -156,7 +182,7 @@ function applyOne(data: SiteData, op: EditOp): SiteData {
       };
     }
     case "set_section_visibility": {
-      const hidden = new Set<Section>(data.layout.hidden);
+      const hidden = new Set<SectionRef>(data.layout.hidden);
       if (op.visible) hidden.delete(op.section);
       else hidden.add(op.section);
       return {
@@ -187,7 +213,14 @@ export function applyOps(base: SiteData, ops: unknown[]): ApplyResult {
       rejected.push({ index, reason: parsed.error.issues[0]?.message ?? "不正な操作" });
       return;
     }
-    const next = applyOne(data, parsed.data);
+    let next: SiteData;
+    try {
+      next = applyOne(data, parsed.data);
+    } catch (e) {
+      if (!(e instanceof OpRejection)) throw e;
+      rejected.push({ index, reason: e.message });
+      return;
+    }
     // 適用結果が契約(スキーマ)を満たすかを都度検証。破れば不採用。
     const check = siteDataSchema.safeParse(next);
     if (!check.success) {
