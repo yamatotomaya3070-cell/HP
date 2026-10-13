@@ -2,6 +2,7 @@
 // CTAは /api/billing/checkout?token=... に遷移し、Stripe（キーがあれば本番）Checkout へ。
 
 import type { Metadata } from "next";
+import type { ReactNode } from "react";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/db.js";
 import { verifyToken } from "@/lib/tokens.js";
@@ -12,12 +13,31 @@ import {
   PRO_EDIT_FEE,
   PRO_EDIT_FEE_PRO_PLAN,
 } from "@/server/billing/lifecycle.js";
+import {
+  CheckIcon,
+  CircleCheckIcon,
+  GlobeIcon,
+  InfoIcon,
+  LockIcon,
+  XIcon,
+} from "@/components/billing/icons";
+import styles from "./billing.module.css";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
   robots: { index: false, follow: false },
   title: "プランのご案内",
 };
+
+// 料金はすべて税込（特商法表記 src/server/legal/tokushoho.ts と揃える）。
+const yen = (n: number) => `¥${n.toLocaleString("ja-JP")}`;
+// 句ごとに分けて渡し、狭い幅でも句の途中（「税/込」など）で改行させない。
+const trialNote = (fee: number) => [
+  `${TRIAL_DAYS}日間無料・`,
+  `${TRIAL_DAYS + 1}日目から`,
+  `月額${fee.toLocaleString("ja-JP")}円（税込）・`,
+  "いつでも解約可",
+];
 
 export default async function BillingPage({
   params,
@@ -28,14 +48,14 @@ export default async function BillingPage({
   const auth = verifyToken(token, "billing");
   if (!auth.ok) {
     return (
-      <main style={S.wrap}>
-        <div style={S.card}>
-          <h1 style={S.h1}>リンクが無効です</h1>
-          <p style={S.p}>
+      <Shell>
+        <div className={styles.invalid}>
+          <h1 className={styles.title}>リンクが無効です</h1>
+          <p className={styles.lead}>
             お手数ですが、担当者へ新しいリンクの発行をご依頼ください。
           </p>
         </div>
-      </main>
+      </Shell>
     );
   }
 
@@ -47,242 +67,151 @@ export default async function BillingPage({
 
   const checkoutHref = (plan: "standard" | "pro") =>
     `/api/billing/checkout?token=${encodeURIComponent(token)}&type=trial&plan=${plan}`;
+  const ctaLabel = `${TRIAL_DAYS}日間無料ではじめる`;
 
   return (
-    <main style={S.wrap}>
-      <div style={S.card}>
-        <p style={S.eyebrow}>プランのご案内</p>
-        <h1 style={S.h1}>{facility.name} さまのホームページ</h1>
-        <p style={S.p}>
+    <Shell>
+      <header className={styles.header}>
+        <p className={styles.eyebrow}>プランのご案内</p>
+        <h1 className={styles.title}>{facility.name} さまのホームページ</h1>
+        <p className={styles.lead}>
           ご登録いただくと<strong>編集が使い放題</strong>になり、ホームページを公開できます。
           まずは<strong>{TRIAL_DAYS}日間無料</strong>。体験中はいつでも無料で解約できます。
         </p>
+      </header>
 
-        <div style={S.plans}>
-          <PlanCard
-            name="無料プラン"
-            price="¥0"
-            rows={[
-              { label: "ホームページを見る", ok: true },
-              { label: "AI編集（3回まで）", ok: true },
-              { label: "編集し放題", ok: false },
-              { label: "ホームページ公開", ok: false },
-            ]}
-          />
-          <PlanCard
-            name="通常プラン"
-            price={`¥${MONTHLY_FEE.toLocaleString()}`}
-            suffix="/月"
-            recommended
-            rows={[
-              { label: "編集し放題", ok: true },
-              { label: "ホームページ公開", ok: true },
-              { label: "プロに相談", ok: false },
-            ]}
-            ctaHref={checkoutHref("standard")}
-            ctaLabel={`${TRIAL_DAYS}日間無料ではじめる →`}
-          />
-          <PlanCard
-            name="上級プラン"
-            price={`¥${MONTHLY_FEE_PRO.toLocaleString()}`}
-            suffix="/月"
-            rows={[
-              { label: "編集し放題", ok: true },
-              { label: "ホームページ公開", ok: true },
-              { label: "プロに相談できる", ok: true },
-            ]}
-            ctaHref={checkoutHref("pro")}
-            ctaLabel={`${TRIAL_DAYS}日間無料ではじめる →`}
-          />
-        </div>
+      <ul className={styles.plans} aria-label="料金プラン">
+        <PlanCard
+          name="無料プラン"
+          price={yen(0)}
+          isCurrent
+          rows={[
+            { label: "ホームページを見る", ok: true },
+            { label: "AI編集（3回まで）", ok: true },
+            { label: "編集し放題", ok: false },
+            { label: "ホームページ公開", ok: false },
+          ]}
+        />
+        <PlanCard
+          name="通常プラン"
+          price={yen(MONTHLY_FEE)}
+          unit="/月（税込）"
+          isRecommended
+          rows={[
+            { label: "編集し放題", ok: true },
+            { label: "ホームページ公開", ok: true },
+            { label: "プロに相談", ok: false },
+          ]}
+          cta={{ href: checkoutHref("standard"), label: ctaLabel, note: trialNote(MONTHLY_FEE) }}
+        />
+        <PlanCard
+          name="上級プラン"
+          price={yen(MONTHLY_FEE_PRO)}
+          unit="/月（税込）"
+          rows={[
+            { label: "編集し放題", ok: true },
+            { label: "ホームページ公開", ok: true },
+            { label: "プロに相談できる", ok: true },
+          ]}
+          cta={{ href: checkoutHref("pro"), label: ctaLabel, note: trialNote(MONTHLY_FEE_PRO) }}
+        />
+      </ul>
 
-        <ul style={S.list}>
-          <li>🔒 カード情報は決済会社（Stripe）が安全に処理し、当社では保存しません</li>
-          <li>✅ 体験期間中に解約すれば料金はかかりません</li>
-          <li>✅ 解約後もホームページは公開されたまま残ります（編集のみ停止）</li>
+      <section className={styles.assurance} aria-label="お支払いと解約について">
+        <ul className={styles.assuranceList}>
+          <li className={styles.assuranceItem}>
+            <LockIcon />
+            カード情報は決済会社（Stripe）が安全に処理し、当社では保存しません。
+          </li>
+          <li className={styles.assuranceItem}>
+            <CircleCheckIcon />
+            体験期間（{TRIAL_DAYS}日間）中に解約すれば、料金はかかりません。
+          </li>
+          <li className={styles.assuranceItem}>
+            <GlobeIcon />
+            解約後もホームページは公開されたまま残ります（編集のみ停止）。
+          </li>
         </ul>
+      </section>
 
-        <p style={S.note}>
-          ※プロによる編集の実作業は都度{PRO_EDIT_FEE.toLocaleString()}円（上級プランは
-          {PRO_EDIT_FEE_PRO_PLAN.toLocaleString()}円）です。
-          <br />
-          <a href="/tokushoho" target="_blank" rel="noopener noreferrer" style={{ color: "inherit" }}>
-            特定商取引法に基づく表記
-          </a>
-        </p>
-      </div>
-    </main>
+      <p className={styles.note}>
+        <InfoIcon size={16} />
+        <span>
+          プロによる編集の実作業は、ご依頼時のみ1回{PRO_EDIT_FEE.toLocaleString("ja-JP")}円（税込）、
+          上級プランは{PRO_EDIT_FEE_PRO_PLAN.toLocaleString("ja-JP")}円（税込）です。
+        </span>
+      </p>
+    </Shell>
   );
 }
 
-function PlanCard({
-  name,
-  price,
-  suffix,
-  rows,
-  recommended = false,
-  ctaHref,
-  ctaLabel,
-}: {
-  name: string;
-  price: string;
-  suffix?: string;
-  rows: { label: string; ok: boolean }[];
-  recommended?: boolean;
-  /** 指定があれば、このプラン専用の登録ボタンをカード内に出す（無料プランは指定しない）。 */
-  ctaHref?: string;
-  ctaLabel?: string;
-}) {
+/** ページ全体の枠（本文＋特商法リンクのフッター）。 */
+function Shell({ children }: { children: ReactNode }) {
   return (
-    <div style={{ ...S.plan, ...(recommended ? S.planOn : null) }}>
-      <div style={S.planHead}>
-        <div style={S.planNameWrap}>
-          <span style={S.planName}>{name}</span>
-          {recommended && <span style={S.badge}>おすすめ</span>}
+    <div className={styles.page}>
+      <main className={styles.main}>
+        <div className={styles.container}>{children}</div>
+      </main>
+      <footer className={styles.footer}>
+        <div className={`${styles.container} ${styles.footerInner}`}>
+          <a href="/tokushoho" target="_blank" rel="noopener noreferrer" className={styles.footerLink}>
+            特定商取引法に基づく表記
+          </a>
+          <span>合同会社絆</span>
         </div>
-        <p style={S.planPrice}>
-          {price}
-          {suffix && <span style={S.planSuffix}>{suffix}</span>}
-        </p>
-      </div>
-      <ul style={S.planRows}>
-        {rows.map((r) => (
-          <li key={r.label} style={{ ...S.planRow, ...(r.ok ? null : S.planRowOff) }}>
-            <span style={r.ok ? S.tickOn : S.tickOff} aria-hidden="true">
-              {r.ok ? "✓" : "×"}
-            </span>
-            {r.label}
-          </li>
-        ))}
-      </ul>
-      {ctaHref && (
-        <a href={ctaHref} style={recommended ? S.cta : S.ctaSecondary}>
-          {ctaLabel}
-        </a>
-      )}
+      </footer>
     </div>
   );
 }
 
-const S: Record<string, React.CSSProperties> = {
-  wrap: {
-    minHeight: "100vh",
-    display: "grid",
-    placeItems: "center",
-    padding: "2rem 1rem",
-    background: "linear-gradient(160deg,#eafaf0,#fbe6d2)",
-    fontFamily:
-      '"Hiragino Kaku Gothic ProN","Hiragino Sans","Noto Sans JP","Yu Gothic",Meiryo,system-ui,sans-serif',
-    color: "#253026",
-  },
-  // プランは縦に積む。横並びだと1枚が細くなり、スマホ（LINEのアプリ内ブラウザ）で読みにくい。
-  plans: {
-    display: "grid",
-    gap: ".9rem",
-    gridTemplateColumns: "1fr",
-    margin: "0 0 1.6rem",
-  },
-  plan: {
-    border: "1px solid #e4eae6",
-    borderRadius: 16,
-    padding: "1.1rem 1.2rem",
-    background: "#fff",
-  },
-  planOn: {
-    border: "2px solid #2f8f5b",
-    background: "#f4faf6",
-    boxShadow: "0 6px 18px -12px rgba(47,143,91,.7)",
-  },
-  // 名前は左、価格は右。1行で「何がいくらか」が読める。
-  planHead: {
-    display: "flex",
-    alignItems: "baseline",
-    justifyContent: "space-between",
-    gap: ".8rem",
-    flexWrap: "wrap",
-    paddingBottom: ".7rem",
-    marginBottom: ".7rem",
-    borderBottom: "1px solid #eef2ef",
-  },
-  planNameWrap: { display: "flex", alignItems: "center", gap: ".5rem" },
-  planName: { fontWeight: 800, fontSize: "1.12rem" },
-  badge: {
-    fontSize: ".7rem",
-    fontWeight: 700,
-    color: "#fff",
-    background: "#2f8f5b",
-    padding: ".2em .7em",
-    borderRadius: 999,
-    whiteSpace: "nowrap",
-  },
-  planPrice: { fontSize: "1.6rem", fontWeight: 800, margin: 0, whiteSpace: "nowrap" },
-  planSuffix: { fontSize: ".85rem", fontWeight: 600, color: "#6b7a6f", marginLeft: ".15em" },
-  planRows: { listStyle: "none", padding: 0, margin: 0, display: "grid", gap: ".5rem" },
-  planRow: {
-    display: "flex",
-    alignItems: "center",
-    gap: ".55rem",
-    fontSize: ".95rem",
-    lineHeight: 1.5,
-    color: "#253026",
-  },
-  planRowOff: { color: "#a8b4ad" },
-  tickOn: { color: "#2f8f5b", fontWeight: 800, width: "1em", flexShrink: 0 },
-  tickOff: { color: "#c3cdc7", fontWeight: 800, width: "1em", flexShrink: 0 },
-  card: {
-    width: "min(100% - 2rem, 560px)",
-    background: "#fff",
-    borderRadius: 24,
-    padding: "clamp(1.6rem,1rem+3vw,2.6rem)",
-    boxShadow: "0 20px 50px -20px rgba(37,48,38,.35)",
-  },
-  eyebrow: {
-    display: "inline-block",
-    fontSize: ".78rem",
-    fontWeight: 800,
-    letterSpacing: ".12em",
-    color: "#1f6f44",
-    background: "#eaf5ee",
-    padding: ".35em .9em",
-    borderRadius: 999,
-    margin: "0 0 1rem",
-  },
-  h1: { fontSize: "clamp(1.3rem,1rem+1.6vw,1.8rem)", lineHeight: 1.4, margin: "0 0 1rem" },
-  p: { fontSize: "1rem", lineHeight: 1.9, color: "#4c5a4f", margin: "0 0 1.2rem" },
-  list: {
-    listStyle: "none",
-    padding: 0,
-    margin: "0 0 1.8rem",
-    display: "grid",
-    gap: ".6rem",
-    fontSize: ".96rem",
-    lineHeight: 1.7,
-  },
-  cta: {
-    display: "block",
-    textAlign: "center",
-    background: "#2f8f5b",
-    color: "#fff",
-    textDecoration: "none",
-    fontWeight: 800,
-    fontSize: ".98rem",
-    padding: ".85rem 1.2rem",
-    borderRadius: 999,
-    marginTop: ".9rem",
-    boxShadow: "0 10px 24px -10px rgba(47,143,91,.6)",
-  },
-  ctaSecondary: {
-    display: "block",
-    textAlign: "center",
-    background: "#fff",
-    color: "#2f8f5b",
-    border: "1.5px solid #2f8f5b",
-    textDecoration: "none",
-    fontWeight: 700,
-    fontSize: ".98rem",
-    padding: ".85rem 1.2rem",
-    borderRadius: 999,
-    marginTop: ".9rem",
-  },
-  note: { fontSize: ".82rem", color: "#6b7a6f", textAlign: "center", margin: "1rem 0 0" },
+type PlanCardProps = {
+  name: string;
+  price: string;
+  unit?: string;
+  rows: { label: string; ok: boolean }[];
+  isRecommended?: boolean;
+  /** いま利用中のプラン。バッジを出し、登録ボタンは置かない。 */
+  isCurrent?: boolean;
+  /** 指定があれば、このプラン専用の登録ボタンをカード下端に出す（無料プランは指定しない）。 */
+  cta?: { href: string; label: string; note: string[] };
 };
+
+function PlanCard({ name, price, unit, rows, isRecommended = false, isCurrent = false, cta }: PlanCardProps) {
+  const cardClass = isRecommended ? `${styles.card} ${styles.cardRecommended}` : styles.card;
+  return (
+    <li className={cardClass}>
+      <div className={styles.cardHead}>
+        <h2 className={styles.planName}>{name}</h2>
+        {isRecommended && <span className={styles.badge}>おすすめ</span>}
+        {isCurrent && <span className={styles.badgeCurrent}>現在のプラン</span>}
+      </div>
+      <p className={styles.price}>
+        <span className={styles.priceValue}>{price}</span>
+        {unit && <span className={styles.priceUnit}>{unit}</span>}
+      </p>
+      <ul className={styles.features}>
+        {rows.map((r) => (
+          <li key={r.label} className={r.ok ? styles.feature : styles.featureOff}>
+            {r.ok ? <CheckIcon /> : <XIcon />}
+            <span>
+              {r.label}
+              {!r.ok && <span className={styles.srOnly}>（対象外）</span>}
+            </span>
+          </li>
+        ))}
+      </ul>
+      {cta && (
+        <div className={styles.cardFoot}>
+          <a href={cta.href} className={isRecommended ? styles.cta : styles.ctaOutline}>
+            {cta.label}
+          </a>
+          <p className={styles.ctaNote}>
+            {cta.note.map((part) => (
+              <span key={part}>{part}</span>
+            ))}
+          </p>
+        </div>
+      )}
+    </li>
+  );
+}

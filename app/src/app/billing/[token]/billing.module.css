@@ -1,0 +1,334 @@
+/* プラン案内（決済の入口）。「信頼できる決済ページ」に見えることを最優先に、
+   枠は細い1本線・余白は広め・強調はおすすめプランの枠とバッジだけに絞る。
+   値は Tailwind のスケールに合わせている（gray-200 / p-6 / gap-5 / max-w-5xl など）。 */
+
+.page {
+  --brand: #2f8f5b;
+  --brand-strong: #1f6f44;
+  --brand-tint: #f0f8f3;
+  --ink: #1f2937; /* gray-800 */
+  --ink-soft: #4b5563; /* gray-600: 白地で 7.5:1 */
+  --muted: #6b7280; /* gray-500: 白地で 4.8:1（AA） */
+  --line: #e5e7eb; /* gray-200 */
+  --surface: #ffffff;
+  --bg: #f9fafb; /* gray-50 */
+
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: 1rem;
+  line-height: 1.7;
+  overflow-x: clip;
+}
+
+.container {
+  width: 100%;
+  max-width: 64rem; /* max-w-5xl */
+  margin: 0 auto;
+  padding: 0 1rem;
+}
+
+.main {
+  flex: 1;
+  padding: 2.5rem 0 3rem;
+}
+
+/* ── 見出し ─────────────────────────────── */
+.header {
+  text-align: center;
+  max-width: 48rem;
+  word-break: auto-phrase; /* 対応ブラウザでは文節単位で改行（「ホーム/ページ」のような割れを防ぐ） */
+  margin: 0 auto 2rem;
+}
+.eyebrow {
+  margin: 0 0 0.5rem;
+  font-size: 0.875rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--brand-strong);
+}
+.title {
+  margin: 0 0 0.75rem;
+  font-size: clamp(1.375rem, 1.1rem + 1.2vw, 1.875rem);
+  line-height: 1.45;
+  font-weight: 800;
+  overflow-wrap: anywhere;
+}
+.lead {
+  margin: 0;
+  font-size: 1rem;
+  color: var(--ink-soft);
+}
+.lead strong {
+  color: var(--ink);
+}
+
+/* ── プランカード ─────────────────────────── */
+.plans {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 1.25rem; /* gap-5 */
+  margin: 0 0 2rem;
+  padding: 0;
+  list-style: none;
+}
+@media (min-width: 768px) {
+  .plans {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+/* タブレット幅は1枚が細いので、余白を少し詰め、見出し（名前＋バッジ）を2行分確保して価格の高さを揃える */
+@media (min-width: 768px) and (max-width: 1023px) {
+  .plans {
+    gap: 1rem;
+  }
+  .card {
+    padding: 1.25rem;
+  }
+  .cardHead {
+    min-height: 4.25rem;
+    align-content: flex-start;
+  }
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 1.5rem; /* p-6 */
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 1rem;
+}
+/* おすすめだけブランド色の枠。太さは変えず色で示す（レイアウトのずれを防ぐ）。 */
+.cardRecommended {
+  border-color: var(--brand);
+  box-shadow: 0 0 0 1px var(--brand);
+}
+
+.cardHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 0 0 0.75rem;
+}
+.planName {
+  margin: 0;
+  font-size: 1.125rem;
+  font-weight: 700;
+}
+
+.badge,
+.badgeCurrent {
+  display: inline-block;
+  padding: 0.125rem 0.625rem;
+  border-radius: 999px;
+  font-size: 0.875rem;
+  font-weight: 700;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+.badge {
+  background: var(--brand);
+  color: #fff; /* 4.6:1 */
+}
+.badgeCurrent {
+  background: #f3f4f6; /* gray-100 */
+  color: var(--ink-soft);
+  border: 1px solid var(--line);
+}
+
+.price {
+  margin: 0 0 1.25rem;
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+}
+.priceValue {
+  font-size: 2.25rem;
+  font-weight: 800;
+  line-height: 1.1;
+  letter-spacing: -0.01em;
+  font-variant-numeric: tabular-nums;
+}
+.priceUnit {
+  font-size: 0.875rem;
+  color: var(--muted);
+}
+
+.features {
+  list-style: none;
+  margin: 0 0 1.5rem;
+  padding: 1.25rem 0 0;
+  border-top: 1px solid var(--line);
+  display: grid;
+  gap: 0.75rem;
+}
+.feature,
+.featureOff {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.625rem;
+  font-size: 0.9375rem;
+  line-height: 1.6;
+}
+.feature svg,
+.featureOff svg {
+  flex-shrink: 0;
+  margin-top: 0.2em;
+}
+.feature svg {
+  color: var(--brand);
+}
+.featureOff {
+  color: var(--muted);
+}
+.featureOff svg {
+  color: #9ca3af; /* gray-400（装飾アイコン。意味はテキストと読み上げで伝える） */
+}
+
+/* CTA は各カードの下端に揃える */
+.cardFoot {
+  margin-top: auto;
+}
+.cta,
+.ctaOutline {
+  display: block;
+  width: 100%;
+  padding: 0.875rem 0.5rem;
+  border-radius: 0.625rem;
+  white-space: nowrap;
+  font-size: 1rem;
+  font-weight: 700;
+  text-align: center;
+  text-decoration: none;
+  transition:
+    background-color 150ms ease,
+    color 150ms ease;
+}
+.cta {
+  background: var(--brand);
+  color: #fff;
+  border: 1px solid var(--brand);
+}
+.cta:hover {
+  background: var(--brand-strong);
+  border-color: var(--brand-strong);
+}
+.ctaOutline {
+  background: var(--surface);
+  color: var(--brand-strong);
+  border: 1px solid var(--brand);
+}
+.ctaOutline:hover {
+  background: var(--brand-tint);
+}
+.cta:focus-visible,
+.ctaOutline:focus-visible,
+.footerLink:focus-visible {
+  outline: 3px solid #93c5aa;
+  outline-offset: 2px;
+}
+.ctaNote {
+  margin: 0.625rem 0 0;
+  font-size: 0.875rem;
+  line-height: 1.6;
+  color: var(--muted);
+  text-align: center;
+}
+/* 「8日目から月額5,000円（税込）」などの句の途中で改行しない */
+.ctaNote span {
+  display: inline-block;
+}
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* ── 安心情報 ─────────────────────────────── */
+.assurance {
+  margin: 0 0 1.25rem;
+  padding: 1.25rem 1.5rem;
+  background: #f3f4f6; /* gray-100 */
+  border-radius: 0.75rem;
+}
+.assuranceList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.75rem;
+}
+.assuranceItem {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.625rem;
+  font-size: 0.9375rem;
+  line-height: 1.6;
+  color: var(--ink-soft);
+}
+.assuranceItem svg {
+  flex-shrink: 0;
+  margin-top: 0.15em;
+  color: var(--brand-strong);
+}
+
+.note {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  margin: 0;
+  font-size: 0.875rem;
+  line-height: 1.6;
+  color: var(--muted);
+}
+.note svg {
+  flex-shrink: 0;
+  margin-top: 0.15em;
+}
+
+/* ── フッター ─────────────────────────────── */
+.footer {
+  border-top: 1px solid var(--line);
+  background: var(--surface);
+  padding: 1.25rem 0;
+  font-size: 0.875rem;
+  color: var(--muted);
+}
+.footerInner {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.5rem 1.5rem;
+}
+.footerLink {
+  color: var(--ink-soft);
+  text-underline-offset: 3px;
+}
+
+/* ── 無効リンク ───────────────────────────── */
+.invalid {
+  max-width: 32rem;
+  margin: 0 auto;
+  padding: 2rem 1.5rem;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 1rem;
+  text-align: center;
+}
+.invalid .title {
+  font-size: 1.375rem;
+}
