@@ -11,6 +11,7 @@ import {
   PRO_EDIT_FEE_PRO_PLAN,
 } from "@/server/billing/lifecycle.js";
 import { MAX_FREE_EDITS } from "@/server/billing/entitlement.js";
+import { LINE_ADD_FRIEND_URL } from "@/server/mail/composeBroadcast.js";
 
 const SERVICE_NAME = "福祉パートナー";
 const OPERATOR_NAME = "合同会社絆";
@@ -24,8 +25,8 @@ export const metadata: Metadata = {
 
 const STEPS = [
   {
-    title: "ホームページの下書きをお届け",
-    body: "公開情報をもとに、事業所ごとのホームページをこちらで作成し、プレビューリンクをお送りします。",
+    title: "LINEで友だち追加して、質問に答える",
+    body: "事業所のことをいくつかお聞きします。お答えをもとに、AIがホームページのサンプルを作ります（無料）。",
   },
   {
     title: "AIに話しかけて直す",
@@ -73,6 +74,9 @@ export default function HomePage() {
           {SERVICE_NAME}は、HTMLもデザインの知識もいらないホームページ作成サービスです。
           直したいところを日本語で伝えれば、AIがその場で書き換えます。
         </p>
+        <a href={LINE_ADD_FRIEND_URL} style={S.cta}>
+          LINEで友だち追加（無料）
+        </a>
       </section>
 
       <section style={S.section} aria-labelledby="steps-heading">
@@ -128,8 +132,11 @@ export default function HomePage() {
             プロによる編集の実作業は都度 {PRO_EDIT_FEE.toLocaleString()}円（上級プランは
             {PRO_EDIT_FEE_PRO_PLAN.toLocaleString()}円）です。
           </li>
-          <li>お申し込みは、こちらからお送りするご案内メールまたはLINEのリンクから行えます。</li>
+          <li>お申し込みは、LINEの友だち追加から行えます。</li>
         </ul>
+        <a href={LINE_ADD_FRIEND_URL} style={{ ...S.cta, ...S.ctaBlock }}>
+          LINEで友だち追加（無料）
+        </a>
       </section>
 
       <footer style={S.footer}>
@@ -148,73 +155,80 @@ export default function HomePage() {
   );
 }
 
+const GREEN = "#2f8f5b";
+const LINE_GREEN = "#06c755";
+
 const S: Record<string, React.CSSProperties> = {
   wrap: {
     minHeight: "100vh",
-    padding: "clamp(2rem,1rem+4vw,4rem) 1rem 3rem",
-    background: "linear-gradient(160deg,#eafaf0,#fbe6d2)",
+    padding: "clamp(2rem, 1rem + 4vw, 4rem) 16px 3rem",
+    background: "#f7faf7",
     fontFamily:
       '"Hiragino Kaku Gothic ProN","Hiragino Sans","Noto Sans JP","Yu Gothic",Meiryo,system-ui,sans-serif',
     color: "#253026",
+    boxSizing: "border-box",
   },
-  hero: { width: "min(100% - 2rem, 720px)", margin: "0 auto 2.5rem", textAlign: "center" },
+  hero: { maxWidth: 640, margin: "0 auto 3rem", textAlign: "center" },
   eyebrow: {
-    display: "inline-block",
-    fontSize: ".78rem",
+    fontSize: ".8rem",
     fontWeight: 800,
     letterSpacing: ".12em",
     color: "#1f6f44",
-    background: "#eaf5ee",
-    padding: ".35em .9em",
+    margin: "0 0 .8rem",
+  },
+  h1: { fontSize: "clamp(1.6rem, 1rem + 2.6vw, 2.4rem)", lineHeight: 1.35, margin: "0 0 1rem" },
+  lead: { fontSize: "1.02rem", lineHeight: 1.9, color: "#4c5a4f", margin: "0 0 1.6rem" },
+  cta: {
+    display: "inline-block",
+    background: LINE_GREEN,
+    color: "#fff",
+    fontWeight: 800,
+    fontSize: "1.05rem",
+    textDecoration: "none",
+    padding: ".9em 1.8em",
     borderRadius: 999,
-    margin: "0 0 1rem",
   },
-  h1: { fontSize: "clamp(1.6rem,1rem+2.6vw,2.4rem)", lineHeight: 1.35, margin: "0 0 1rem" },
-  lead: { fontSize: "1.02rem", lineHeight: 1.9, color: "#4c5a4f", margin: 0 },
+  ctaBlock: { display: "block", textAlign: "center", marginTop: "1.6rem" },
   section: {
-    width: "min(100% - 2rem, 640px)",
-    margin: "0 auto 1.6rem",
-    background: "#fff",
-    borderRadius: 24,
-    padding: "clamp(1.4rem,1rem+2vw,2.2rem)",
-    boxShadow: "0 20px 50px -20px rgba(37,48,38,.35)",
+    maxWidth: 640,
+    margin: "0 auto",
+    padding: "2.2rem 0",
+    borderTop: "1px solid #dfe7e1",
   },
-  h2: { fontSize: "1.25rem", margin: "0 0 1.1rem" },
-  h3: { fontSize: "1.02rem", margin: "0 0 .3rem" },
-  p: { fontSize: ".95rem", lineHeight: 1.8, color: "#4c5a4f", margin: 0 },
-  steps: { listStyle: "none", padding: 0, margin: 0, display: "grid", gap: "1rem" },
+  h2: { fontSize: "1.3rem", margin: "0 0 1.3rem" },
+  h3: { fontSize: "1.05rem", margin: "0 0 .3rem" },
+  p: { fontSize: ".97rem", lineHeight: 1.8, color: "#4c5a4f", margin: 0 },
+  steps: { listStyle: "none", padding: 0, margin: 0, display: "grid", gap: "1.3rem" },
   step: { display: "flex", gap: ".9rem", alignItems: "flex-start" },
   stepNo: {
     flexShrink: 0,
     width: "2rem",
     height: "2rem",
     borderRadius: 999,
-    background: "#2f8f5b",
+    background: GREEN,
     color: "#fff",
     fontWeight: 800,
     display: "grid",
     placeItems: "center",
   },
-  plans: { display: "grid", gap: ".9rem", gridTemplateColumns: "1fr", margin: "0 0 1.2rem" },
-  plan: { border: "1px solid #e4eae6", borderRadius: 16, padding: "1.1rem 1.2rem", background: "#fff" },
-  planOn: { border: "2px solid #2f8f5b", background: "#f4faf6" },
+  plans: { display: "grid", gap: ".8rem", margin: "0 0 1.4rem" },
+  plan: { borderTop: "1px solid #dfe7e1", padding: "1rem .2rem" },
+  planOn: { border: `2px solid ${GREEN}`, borderRadius: 12, background: "#fff", padding: "1rem 1.1rem" },
   planHead: {
     display: "flex",
     alignItems: "baseline",
     justifyContent: "space-between",
     gap: ".8rem",
     flexWrap: "wrap",
-    paddingBottom: ".7rem",
-    marginBottom: ".7rem",
-    borderBottom: "1px solid #eef2ef",
+    marginBottom: ".6rem",
   },
   planName: { fontWeight: 800, fontSize: "1.12rem" },
   planPrice: { fontSize: "1.6rem", fontWeight: 800, margin: 0, whiteSpace: "nowrap" },
   planSuffix: { fontSize: ".85rem", fontWeight: 600, color: "#6b7a6f", marginLeft: ".15em" },
-  planRows: { listStyle: "none", padding: 0, margin: 0, display: "grid", gap: ".5rem" },
-  planRow: { display: "flex", alignItems: "center", gap: ".55rem", fontSize: ".95rem", lineHeight: 1.5 },
-  tick: { color: "#2f8f5b", fontWeight: 800, width: "1em", flexShrink: 0 },
-  notes: { margin: 0, paddingLeft: "1.2em", fontSize: ".86rem", lineHeight: 1.8, color: "#4c5a4f" },
-  footer: { width: "min(100% - 2rem, 640px)", margin: "0 auto", textAlign: "center" },
+  planRows: { listStyle: "none", padding: 0, margin: 0, display: "grid", gap: ".45rem" },
+  planRow: { display: "flex", alignItems: "center", gap: ".55rem", fontSize: ".97rem", lineHeight: 1.5 },
+  tick: { color: GREEN, fontWeight: 800, width: "1em", flexShrink: 0 },
+  notes: { margin: 0, paddingLeft: "1.2em", fontSize: ".88rem", lineHeight: 1.8, color: "#4c5a4f" },
+  footer: { maxWidth: 640, margin: "0 auto", paddingTop: "1.6rem", borderTop: "1px solid #dfe7e1", textAlign: "center" },
   footerLine: { fontSize: ".82rem", color: "#6b7a6f", margin: ".2rem 0" },
 };
