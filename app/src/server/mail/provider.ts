@@ -20,6 +20,8 @@ export interface OutboundMessage {
   text: string;
   /** 任意の添付（未指定なら添付なし）。 */
   attachments?: OutboundAttachment[];
+  /** 任意の追加ヘッダ（例: List-Unsubscribe）。 */
+  headers?: Record<string, string>;
 }
 
 export interface InboundMessage {

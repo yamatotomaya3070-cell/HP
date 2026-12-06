@@ -35,6 +35,7 @@ export class ResendMailProvider implements MailProvider {
       replyTo: msg.replyTo,
       subject: msg.subject,
       text: msg.text,
+      ...(msg.headers ? { headers: msg.headers } : {}),
       attachments: msg.attachments?.map((a) => ({
         filename: a.filename,
         content: a.contentBase64,

@@ -23,6 +23,7 @@
     "rich-menu": "tsx scripts/setup-rich-menu.ts",
     "mail-inbound": "tsx scripts/mail-inbound.ts",
     "campaign-send": "tsx scripts/campaign-send.ts",
+    "broadcast-send": "tsx scripts/broadcast-send.ts",
     "screenshot": "tsx scripts/screenshot.ts",
     "media-generate": "tsx scripts/media-generate.ts",
     "media-upload": "tsx scripts/media-upload.ts",
