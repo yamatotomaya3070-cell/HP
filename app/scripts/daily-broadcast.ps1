@@ -10,4 +10,7 @@ $date = Get-Date -Format "yyyy-MM-dd"
 $log = Join-Path $logDir "broadcast-$date.log"
 
 Set-Location $appDir
-& npm.cmd run broadcast-send -- --name "B-daily-$date" --limit 190 --yes *>> $log
+# Redirect inside cmd.exe so node's UTF-8 output is written as raw bytes.
+# (PowerShell 5.1 redirection decodes it with the console codepage and garbles Japanese.)
+& cmd.exe /c "npm run broadcast-send -- --name B-daily-$date --limit 190 --yes >> `"$log`" 2>&1"
+exit $LASTEXITCODE
