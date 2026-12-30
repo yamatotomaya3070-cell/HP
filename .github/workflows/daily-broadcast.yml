@@ -1,0 +1,59 @@
+# 全国一斉の案内メールを毎日クラウドで送る（PCの電源に依存しない）。
+# Resend 無料枠に収まるよう1回190通。送信済み・配信停止は自動で除くので、毎日続きから送る。
+# ログは --quiet で件数だけ（事業所名を出さない）。
+name: daily-broadcast
+
+on:
+  schedule:
+    - cron: "0 1 * * *" # 毎日 10:00 JST（GitHub 側の混雑で数十分遅れることがある）
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "check=接続と残数の確認だけ / send=本番送信"
+        type: choice
+        options: [check, send]
+        default: check
+
+concurrency:
+  group: daily-broadcast
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  broadcast:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: app
+    env:
+      NODE_ENV: production
+      TZ: Asia/Tokyo
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      DIRECT_URL: ${{ secrets.DIRECT_URL }}
+      APP_BASE_URL: ${{ secrets.APP_BASE_URL }}
+      TOKEN_SIGNING_SECRET: ${{ secrets.TOKEN_SIGNING_SECRET }}
+      MAIL_PROVIDER: ${{ secrets.MAIL_PROVIDER }}
+      MAIL_API_KEY: ${{ secrets.MAIL_API_KEY }}
+      MAIL_FROM: ${{ secrets.MAIL_FROM }}
+      MAIL_REPLY_DOMAIN: ${{ secrets.MAIL_REPLY_DOMAIN }}
+      MAIL_SENDER_ORG: ${{ secrets.MAIL_SENDER_ORG }}
+      MAIL_SENDER_ADDRESS: ${{ secrets.MAIL_SENDER_ADDRESS }}
+      MAIL_SENDER_CONTACT: ${{ secrets.MAIL_SENDER_CONTACT }}
+      MAIL_BROADCAST_REPLY_TO: ${{ secrets.MAIL_BROADCAST_REPLY_TO }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - run: npm ci
+      - name: 接続と残数の確認
+        if: github.event_name == 'workflow_dispatch' && inputs.mode == 'check'
+        run: npm run broadcast-send -- --check
+      - name: 本番送信
+        if: github.event_name == 'schedule' || inputs.mode == 'send'
+        run: npm run broadcast-send -- --name "B-daily-$(date +%F)" --limit 190 --quiet --yes

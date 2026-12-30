@@ -127,6 +127,12 @@ async function recordSent(recipient: PlannedRecipient, campaignId: string, messa
   ]);
 }
 
+/** まだ送っていない（送信可能な）宛先の数。送信もDB書き込みもしない。接続確認・残数確認用。 */
+export async function countRemainingRecipients(prefecture?: string): Promise<number> {
+  const [candidates, excluded] = await Promise.all([loadCandidates(prefecture), loadExcludedEmails()]);
+  return planRecipients(candidates, excluded, Number.POSITIVE_INFINITY).length;
+}
+
 export async function runBroadcast(opts: RunBroadcastOptions): Promise<RunBroadcastReport> {
   assertSenderComplete(opts.sender);
   const baseUrl = opts.baseUrl ?? process.env.APP_BASE_URL ?? "http://localhost:3000";
