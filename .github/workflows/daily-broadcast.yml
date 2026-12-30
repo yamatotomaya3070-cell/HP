@@ -9,9 +9,9 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: "check=接続と残数の確認だけ / send=本番送信"
+        description: "check=接続と残数の確認だけ / test=自分宛てに1通（記録なし） / send=本番送信"
         type: choice
-        options: [check, send]
+        options: [check, test, send]
         default: check
 
 concurrency:
@@ -57,3 +57,8 @@ jobs:
       - name: 本番送信
         if: github.event_name == 'schedule' || inputs.mode == 'send'
         run: npm run broadcast-send -- --name "B-daily-$(date +%F)" --limit 190 --quiet --yes
+      - name: 自分宛てテスト送信（DB記録なし）
+        if: github.event_name == 'workflow_dispatch' && inputs.mode == 'test'
+        env:
+          BROADCAST_TEST_TO: ${{ secrets.BROADCAST_TEST_TO }}
+        run: npm run broadcast-send -- --limit 1 --test-to "$BROADCAST_TEST_TO"
