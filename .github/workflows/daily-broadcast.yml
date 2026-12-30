@@ -50,7 +50,7 @@ jobs:
           node-version: 24
           cache: npm
           cache-dependency-path: app/package-lock.json
-      - run: npm ci
+      - run: npm ci --include=dev # NODE_ENV=production でも tsx(devDependencies) を入れる
       - name: 接続と残数の確認
         if: github.event_name == 'workflow_dispatch' && inputs.mode == 'check'
         run: npm run broadcast-send -- --check
